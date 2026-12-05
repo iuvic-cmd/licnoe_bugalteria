@@ -100,7 +100,7 @@ function save(){
   BASE=c;
 }
 
-let tab="home",q="",lim=40,RP="m",MF=null,MM=[];
+let tab="sect",q="",lim=40,RP="m",MF=null,MM=[];
 const $=id=>document.getElementById(id);
 const esc=UI.esc;
 const SY={MDL:"лей",USD:"$",EUR:"€"};
@@ -213,9 +213,9 @@ function editOp(id){const z=ops().find(x=>x.id===id),L=z.tip==="Трата"?S.ka
 
 /* ---- навигация ---- */
 function innerNav(){
-  const sub=["bud","debt","cred","cards","rep","goal","reg","asset","cat"];
-  const on=sub.includes(tab)?"sect":tab==="hist"?"more":tab;
-  const T=[["home","🏠 Главная"],["sect","🗂 Разделы"],["wal","👛 Кошельки"],["more","⚙️ Ещё"]];
+  const sub=["bud","debt","cred","cards","rep","goal","reg","asset","cat","wal"];
+  const on=sub.includes(tab)?"sect":tab==="hist"?"home":tab;
+  const T=[["home","🏠 Главная"],["sect","🗂 Разделы"]];
   return `<div class="inner-nav">${T.map(([k,l])=>`<button class="${on===k?"on":""}" onclick="go('${k}')">${l}</button>`).join("")}</div>`}
 function go(t){tab=t;render()}
 const back=(t,to="sect")=>`<button class="bt" onclick="go('${to}')">← Назад</button><h2>${t}</h2>`;
@@ -233,13 +233,13 @@ function home(){
 /* ---- история ---- */
 function hist(){
   const t=q.toLowerCase(),all=byDate().filter(z=>!t||[z.kat,z.pod,z.koshel,z.kuda,z.zametka,z.tip,z.data].join(" ").toLowerCase().includes(t));
-  return innerNav()+back("История","more")+
+  return innerNav()+back("История","home")+
   `<input placeholder="Поиск" value="${esc(q)}" oninput="q=this.value;lim=40;render(1)"><div class="card" style="margin-top:8px">${all.slice(0,lim).map(row).join("")||'<div class="mut">Ничего нет</div>'}</div>${all.length>lim?'<button class="bt" onclick="lim+=40;render()">Показать ещё</button>':""}<div class="mut">Нажми на операцию, чтобы изменить или отменить.</div>`}
 
 /* ---- кошельки ---- */
 function wal(){
   const cs=[...new Set(W().map(cur).concat(Object.keys(S.kursy)))].filter(c=>c!=="MDL");
-  return innerNav()+
+  return innerNav()+back("Кошельки")+
   `<div class="card"><h2>Кошельки · нажми для действий</h2>${W().map((w,i)=>`<div class="row" onclick="walMenu(${i})"><span>✎ ${esc(w)} <span class="mut">${esc(cur(w))}</span></span><b>${fmt(S.kohelki[w])} ${esc(sym(w))}</b></div>`).join("")}${S.kartki.length?`<div class="mut" style="margin:12px 0 2px">💳 Кредитные карты · не входят в общий итог</div>`+S.kartki.map(c=>{const bl=r2(c.limit-c.dolg);return `<div class="row" onclick="go('cards')"><span>💳 ${esc(c.nazvanie)} <span class="mut">долг ${fmt(c.dolg)}</span></span><b class="${bl<0?"r":""}">${bl<0?"−":""}${fmt(Math.abs(bl))} лей</b></div>`}).join(""):""}</div>
   ${cs.length?`<div class="card"><h2>Курсы к лею</h2>${cs.map(c=>`<label>1 ${esc(c)} =</label><input inputmode="decimal" value="${S.kursy[c]||""}" onchange="setRate('${esc(c)}',this.value)">`).join("")}</div>`:""}
   <div class="card"><h2>Новый кошелёк</h2><input id="nw" placeholder="Название"><select id="nc"><option>MDL</option><option>USD</option><option>EUR</option></select><input id="nr" inputmode="decimal" placeholder="Курс к лею (для USD/EUR)"><button class="bt pri" onclick="addW()">Добавить</button></div>`}
@@ -253,6 +253,7 @@ function delW(i){const w=W()[i];ask("Удалить кошелёк «"+w+"»?",(
 /* ---- разделы и «ещё» ---- */
 function sect(){
   return innerNav()+`<div class="card"><h2>Разделы</h2>
+    <button class="bt" onclick="go('wal')">👛 Кошельки</button>
     <button class="bt" onclick="location.href='budget.html'">💰 Бюджет месяца</button>
     <button class="bt" onclick="go('debt')">🤝 Долги</button>
     <button class="bt" onclick="go('cred')">🏛 Кредиты и ломбард</button>
@@ -264,11 +265,6 @@ function sect(){
     <button class="bt" onclick="go('cat')">🗂 Категории</button>
     <button class="bt" onclick="location.href='settings.html'">⚙ Копия, импорт и сброс данных → Настройки</button>
   </div>`}
-function more(){
-  return innerNav()+
-  `<div class="card"><button class="bt pri" onclick="go('hist')">🕘 История</button></div>
-  <div class="card"><h2>Копия данных</h2><div class="mut">Экспорт, импорт, откат из снимка и сброс данных — в одном месте: «Настройки». Там же копия всех разделов приложения.</div><button class="bt pri" style="margin-top:8px" onclick="location.href='settings.html'">⚙ Открыть Настройки</button></div>`}
-
 /* ---- бюджет: теперь отдельная вкладка «Бюджет» (лимиты хранятся там же — ключ byudzhety) ---- */
 function bud(){return innerNav()+back("Бюджет")+`<div class="card"><div class="mut">Бюджет — отдельная вкладка: лимиты по категориям, дневной остаток и платежи месяца.</div><button class="bt pri" style="margin-top:8px" onclick="location.href='budget.html'">💰 Открыть бюджет</button></div>`}
 
@@ -439,7 +435,7 @@ function cardMenu(id){const c=S.kartki.find(x=>x.id===id);
 
 /* ---- рендер ---- */
 function render(keep){
-  const map={home,hist,wal,more,sect,bud,debt,rep,cred,goal,asset,cat,reg,cards};
+  const map={home,hist,wal,sect,bud,debt,rep,cred,goal,asset,cat,reg,cards};
   const f=keep&&document.activeElement&&document.activeElement.tagName==="INPUT";
   $("app").innerHTML=(map[tab]||home)();
   if(f){const i=$("app").querySelector("input");if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}}
