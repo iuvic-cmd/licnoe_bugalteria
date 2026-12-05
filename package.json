@@ -1,0 +1,11 @@
+{
+  "name": "lichnaya-buhgalteriya",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Личная бухгалтерия — PWA: кошельки, бюджет, план платежей, отчёты (без зависимостей)",
+  "scripts": {
+    "test": "node tests/run.js",
+    "serve": "python3 -m http.server 8000"
+  },
+  "engines": { "node": ">=18" }
+}

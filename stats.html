@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>📈 Отчёты</title>
+  <link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Бухгалтерия">
+<link rel="stylesheet" href="css/theme.css">
+  <link rel="stylesheet" href="css/components.css">
+  <style>
+    .container { max-width: 480px; margin: 0 auto; padding: 16px; padding-top: 16px; padding-bottom: 90px; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .header h1 { font-size: 24px; }
+
+    .card { background: var(--panel); border-radius: 16px; padding: 16px; margin-bottom: 16px; border: 1px solid var(--border); }
+    .card h3 { font-size: 14px; margin-bottom: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+    .card h4 { font-size: 13px; font-weight: 600; margin: 20px 0 10px; }
+    .card h4:first-of-type { margin-top: 0; }
+
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat-item { background: var(--bg); padding: 12px; border-radius: 12px; text-align: center; min-width: 0; }
+    .stat-label { font-size: 11px; color: var(--text-dim); margin-bottom: 4px; display: block; }
+    .stat-val { font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+    .stat-item.wide { grid-column: 1 / -1; }
+    .stat-item.wide .stat-val { font-size: 22px; }
+
+    .stat-item.green { background: #e8f5e9; color: #2e7d32; }
+    .stat-item.red { background: #ffebee; color: #c62828; }
+    .stat-item.blue { background: #e3f2fd; color: #1565c0; }
+    .stat-item.orange { background: #fff3e0; color: #e65100; }
+    .stat-item.green .stat-label, .stat-item.red .stat-label, .stat-item.blue .stat-label, .stat-item.orange .stat-label { color: inherit; opacity: .75; }
+    :root[data-theme="dark"] .stat-item.green { background: #1a2a1a; color: #66bb6a; }
+    :root[data-theme="dark"] .stat-item.red { background: #2a1414; color: #ef9a9a; }
+    :root[data-theme="dark"] .stat-item.blue { background: #1a2a3a; color: #90caf9; }
+    :root[data-theme="dark"] .stat-item.orange { background: #2a1a0a; color: #ffa726; }
+
+    .list-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+    .list-row:last-child { border-bottom: none; }
+    .list-row.muted { color: var(--text-dim); }
+    .neg { color: var(--red, #c62828); }
+    .pos { color: var(--green, #2e7d32); }
+    .total-row { font-size: 16px; border-top: 2px solid var(--border); margin-top: 4px; }
+    .total-row b { color: var(--red, #c62828); }
+    .note { font-size: 12px; color: var(--text-dim); margin-top: 10px; line-height: 1.4; }
+
+    /* Календарь */
+    .calendar-section { background: var(--panel); border-radius: 16px; padding: 16px 12px 12px; margin-bottom: 16px; border: 1px solid var(--border); }
+    .calendar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding: 0 4px; }
+    .calendar-header h2 { font-size: 17px; font-weight: 600; margin: 0; }
+    .nav-btn { background: none; border: none; font-size: 20px; color: var(--accent); cursor: pointer; padding: 8px 12px; border-radius: 8px; width: auto; }
+    .calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+    .day-name { padding: 6px 0; text-align: center; font-size: 11px; font-weight: 600; color: var(--text-dim); margin: 0; }
+    .day { background: var(--subtle-bg); padding: 4px 2px; text-align: center; border-radius: 10px; cursor: pointer; min-height: 56px; display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; border: 2px solid transparent; min-width: 0; color: var(--text); transition: transform .1s; }
+    .day:active { transform: scale(0.95); }
+    .day.selected, .day.today { border-color: var(--accent) !important; box-shadow: 0 0 0 2px var(--accent); }
+    .day-number { font-weight: 600; font-size: 14px; line-height: 1.3; }
+    .orders-info { font-size: 9px; line-height: 1.2; }
+    .day.empty { background: transparent; border: none; cursor: default; min-height: 30px; }
+    .day.pos { background: #e8f5e9; border-color: #43a047; color: #2e7d32; }
+    .day.neg { background: #ffebee; border-color: #e53935; color: #c62828; }
+    .day.mix { background: #e3f2fd; border-color: #1e88e5; color: #1565c0; }
+    :root[data-theme="dark"] .day.pos { background: #1a2a1a; border-color: #2e7d32; color: #66bb6a; }
+    :root[data-theme="dark"] .day.neg { background: #2a1414; border-color: #c62828; color: #ef9a9a; }
+    :root[data-theme="dark"] .day.mix { background: #1a2a3a; border-color: #1565c0; color: #42a5f5; }
+    /* Графики */
+    .chart-container { position: relative; height: 160px; display: flex; align-items: flex-end; gap: 4px; padding-top: 20px; overflow-x: auto; }
+    .chart-bar-wrap { flex: 1; min-width: 20px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+    .chart-bar { width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; transition: height 0.3s; min-height: 2px; }
+    .chart-val { font-size: 9px; color: var(--text-dim); margin-bottom: 2px; white-space: nowrap; }
+    .chart-label { font-size: 10px; color: var(--text-dim); margin-top: 4px; text-align: center; }
+    .chart-empty { color: var(--text-dim); text-align: center; padding: 20px; width: 100%; font-size: 14px; }
+    .pie-legend { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 10px; font-size: 12px; }
+    .pie-legend span { display: flex; align-items: center; gap: 4px; }
+    .pie-legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .pie { width: 150px; height: 150px; border-radius: 50%; margin: 0 auto; }
+
+    .btn-close { width: 100%; padding: 12px; border-radius: 12px; background: var(--border); color: var(--text); border: none; font-weight: 600; margin-top: 10px; cursor: pointer; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>📈 Отчёты</h1>
+  </div>
+
+  <!-- Календарь -->
+  <div class="calendar-section">
+    <div class="calendar-header">
+      <button class="nav-btn" onclick="changeMonth(-1)" aria-label="Предыдущий месяц">◀</button>
+      <h2 id="currentMonth">—</h2>
+      <button class="nav-btn" onclick="changeMonth(1)" aria-label="Следующий месяц">▶</button>
+    </div>
+    <div id="calendar" class="calendar"></div>
+  </div>
+
+  <!-- Статистика за день -->
+  <div id="dayStatsContainer" style="display: none;">
+    <div class="card" style="border: 2px solid var(--accent);">
+      <h3 id="dayStatsTitle" style="color: var(--accent);">Статистика за день</h3>
+      <div class="stat-grid" style="margin-bottom: 12px;">
+        <div class="stat-item green"><span class="stat-label">💵 Доходы</span><span class="stat-val" id="dayIncome">0</span></div>
+        <div class="stat-item red"><span class="stat-label">💸 Расходы</span><span class="stat-val" id="dayExpenses">0</span></div>
+        <div class="stat-item blue wide"><span class="stat-label">Баланс дня</span><span class="stat-val" id="dayNet">0</span></div>
+      </div>
+      <div style="margin-top: 12px;" id="dayOpsList"></div>
+      <button class="btn-close" onclick="closeDayStats()">Закрыть</button>
+    </div>
+  </div>
+
+  <!-- Итоги месяца -->
+  <div class="card">
+    <h3>💰 Итоги за месяц</h3>
+    <div class="stat-grid">
+      <div class="stat-item green"><span class="stat-label">💼 Зарплата</span><span class="stat-val" id="statSalary">0</span></div>
+      <div class="stat-item green"><span class="stat-label">💵 Прочие доходы</span><span class="stat-val" id="statIncome">0</span></div>
+      <div class="stat-item green wide"><span class="stat-label">Всего доходов</span><span class="stat-val" id="statTotalIncome">0</span></div>
+      <div class="stat-item red wide"><span class="stat-label">💸 Расходы</span><span class="stat-val" id="statExpenses">0</span></div>
+      <div class="stat-item blue wide"><span class="stat-label">Баланс (доходы − расходы)</span><span class="stat-val" id="statNet">0</span></div>
+    </div>
+    <div class="note" id="statNote"></div>
+  </div>
+
+  <!-- Показатели -->
+  <div class="card">
+    <h3>📊 Показатели</h3>
+    <div class="stat-grid">
+      <div class="stat-item"><span class="stat-label">Расход в день (ср.)</span><span class="stat-val" id="statAvgExp">0</span></div>
+      <div class="stat-item"><span class="stat-label">Норма сбережений</span><span class="stat-val" id="statSavePct">—</span></div>
+      <div class="stat-item"><span class="stat-label">Операций за месяц</span><span class="stat-val" id="statOpsCount">0</span></div>
+      <div class="stat-item"><span class="stat-label">Крупнейшая трата</span><span class="stat-val" id="statBiggest">—</span></div>
+    </div>
+  </div>
+
+  <!-- Графики -->
+  <div class="card">
+    <h3>📊 Графики</h3>
+    <h4>Доходы и расходы по месяцам</h4>
+    <div class="chart-container" id="chartMonths"></div>
+    <div class="pie-legend">
+      <span><i style="background:#34c759"></i> Доходы</span>
+      <span><i style="background:#ff3b30"></i> Расходы</span>
+    </div>
+
+    <h4>Расходы по дням</h4>
+    <div class="chart-container" id="chartDays"></div>
+
+    <h4>Структура расходов</h4>
+    <div id="pieCats"></div>
+
+    <h4>🏆 Топ-5 дней по расходам</h4>
+    <div id="topDaysList"></div>
+  </div>
+
+  <!-- Прогноз -->
+  <div class="card">
+    <h3>🔮 Прогноз расходов на месяц</h3>
+    <div class="stat-grid">
+      <div class="stat-item red"><span class="stat-label">💸 Потрачено сейчас</span><span class="stat-val" id="forecastSpent">0</span></div>
+      <div class="stat-item"><span class="stat-label">📅 Дней</span><span class="stat-val" id="forecastDays">0/0</span></div>
+      <div class="stat-item blue"><span class="stat-label">📊 К концу месяца (по среднему)</span><span class="stat-val" id="forecastByAvg">0</span></div>
+      <div class="stat-item"><span class="stat-label">Останется от доходов</span><span class="stat-val" id="forecastLeft">0</span></div>
+    </div>
+  </div>
+
+  <!-- Категории расходов -->
+  <div class="card">
+    <h3>🗂 Расходы по категориям</h3>
+    <div id="categoryList"></div>
+  </div>
+
+  <!-- Категории доходов -->
+  <div class="card">
+    <h3>💵 Доходы по категориям</h3>
+    <div id="incomeList"></div>
+  </div>
+</div>
+
+<nav class="tabbar">
+  <div class="in">
+    <a href="today.html"><span>🏠</span>Сегодня</a>
+    <a href="fin.html"><span>💼</span>Финансы</a>
+  <a href="budget.html"><span>💰</span>Бюджет</a>
+    <a href="stats.html" class="active"><span>📈</span>Отчёты</a>
+    <a href="plan.html"><span>📋</span>План</a>
+    <a href="settings.html"><span>⚙</span>Настройки</a>
+  </div>
+</nav>
+
+<script src="js/lib/storage.js"></script>
+<script src="js/lib/ui.js"></script>
+<script src="js/lib/theme.js"></script>
+<script src="js/lib/pin.js"></script>
+<script src="js/lib/backup.js"></script>
+<script src="js/domain/state.js"></script>
+<script src="js/domain/migrate.js"></script>
+<script>Schema.run();</script>
+<script src="js/domain/selectors.js"></script>
+<script src="js/domain/report.js"></script>
+<script>
+  Theme.init();
+  let currentDate = new Date();
+  let selectedDate = null;
+
+  const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+  const MONTHS_SHORT = ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"];
+  const num = v => Number(v) || 0;
+  const fmt = v => UI.fmt(v);
+  const esc = s => UI.esc(String(s ?? ""));
+  const $ = id => document.getElementById(id);
+  const setText = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+  const pad = n => String(n).padStart(2, "0");
+  const fmtDate = ds => UI.date.ru(ds);
+  const isExpense = Calc.isExpense;
+  const isIncome = o => !!o && o.kind === "income";   // все доходы, включая «Зарплату»
+
+  const getOps = () => Calc.ops();
+
+  function changeMonth(dir) {
+    currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + dir, 1);
+    selectedDate = null;
+    $("dayStatsContainer").style.display = "none";
+    render();
+  }
+
+  function closeDayStats() {
+    $("dayStatsContainer").style.display = "none";
+    selectedDate = null;
+    render();
+  }
+
+  function selectDay(ds) {
+    selectedDate = ds;
+    const dayOps = getOps().filter(o => o.date === ds);
+    const ops = dayOps.filter(isExpense);
+    const incOps = dayOps.filter(isIncome);
+    const expenses = ops.reduce((s, o) => s + Math.abs(num(o.amount)), 0);
+    const income = incOps.reduce((s, o) => s + Math.abs(num(o.amount)), 0);
+    const net = income - expenses;
+
+    setText("dayStatsTitle", `Статистика за ${fmtDate(ds)}`);
+    setText("dayIncome", fmt(income));
+    setText("dayExpenses", fmt(expenses));
+    setText("dayNet", fmt(net));
+
+    const rows = (list, cls, sign) => list.map(o =>
+      `<div class="list-row"><span>${esc(o.cat)}${o.sub ? " › " + esc(o.sub) : ""}</span><b class="${cls}">${sign}${fmt(Math.abs(num(o.amount)))} лей</b></div>`).join("");
+    const totalRow = (title, cls, sign, sum) =>
+      `<div class="list-row" style="font-weight:700;border-top:2px solid var(--border)"><span>${title}</span><b class="${cls}">${sign}${fmt(sum)} лей</b></div>`;
+    $("dayOpsList").innerHTML =
+      (incOps.length ? `<b>Доходы дня:</b>` + rows(incOps, "pos", "+") + totalRow("Итого доходы", "pos", "+", income) : "") +
+      (ops.length ? `<b style="display:block;margin-top:8px">Траты дня:</b>` + rows(ops, "neg", "−") + totalRow("Итого расходы", "neg", "−", expenses) : "") +
+      (!incOps.length && !ops.length ? `<div class="list-row muted">Нет доходов и трат</div>` : "");
+
+    $("dayStatsContainer").style.display = "block";
+    render();
+    $("dayStatsContainer").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function drawBarChart(id, labels, values, color = "var(--accent)") {
+    const el = $(id);
+    if (!el) return;
+    if (!values.length) { el.innerHTML = `<div class="chart-empty">Нет данных</div>`; return; }
+    const max = Math.max(1, ...values);
+    el.innerHTML = labels.map((l, i) => {
+      const h = (values[i] / max) * 100;
+      return `<div class="chart-bar-wrap"><div class="chart-val">${fmt(values[i])}</div><div class="chart-bar" style="height:${h}%; background:${color}"></div><div class="chart-label">${esc(l)}</div></div>`;
+    }).join("");
+  }
+
+  function drawGroupedChart(id, labels, s1, s2, c1, c2) {
+    const el = $(id);
+    if (!el) return;
+    if (!labels.length) { el.innerHTML = `<div class="chart-empty">Нет данных</div>`; return; }
+    const max = Math.max(1, ...s1, ...s2);
+    el.innerHTML = labels.map((l, i) => {
+      const h1 = (s1[i] / max) * 100, h2 = (s2[i] / max) * 100;
+      return `<div class="chart-bar-wrap">
+        <div style="display:flex; gap:2px; width:100%; height:100%; align-items:flex-end">
+          <div class="chart-bar" style="height:${h1}%; background:${c1}"></div>
+          <div class="chart-bar" style="height:${h2}%; background:${c2}"></div>
+        </div>
+        <div class="chart-label">${esc(l)}</div>
+      </div>`;
+    }).join("");
+  }
+
+  function drawPie(id, data) {
+    const el = $(id);
+    if (!el) return;
+    data = data.filter(d => d.value > 0);
+    const total = data.reduce((s, d) => s + d.value, 0);
+    if (total === 0) { el.innerHTML = `<div class="chart-empty">Нет данных</div>`; return; }
+
+    let conic = [], angle = 0;
+    data.forEach(d => {
+      const deg = (d.value / total) * 360;
+      conic.push(`${d.color} ${angle}deg ${angle + deg}deg`);
+      angle += deg;
+    });
+
+    el.innerHTML = `
+      <div class="pie" style="background:conic-gradient(${conic.join(",")})"></div>
+      <div class="pie-legend">
+        ${data.map(d => `<span><i style="background:${d.color}"></i> ${esc(d.label)}: ${fmt(d.value)}</span>`).join("")}
+      </div>`;
+  }
+
+  const PIE_COLORS = ["#007aff", "#34c759", "#ff9500", "#af52de", "#ff3b30", "#5ac8fa", "#ffcc00", "#8e8e93"];
+
+  function render() {
+    const y = currentDate.getFullYear(), m = currentDate.getMonth();
+    const prefix = `${y}-${pad(m + 1)}`;
+    const allOps = getOps();
+    const today = UI.date.local();
+    const net$ = v => (v > 0 ? "+" : v < 0 ? "−" : "") + fmt(Math.abs(v));
+
+    // === 1. Календарь: в ячейке — доход и расход за день ===
+    const first = (new Date(y, m, 1).getDay() + 6) % 7;
+    const last = new Date(y, m + 1, 0).getDate();
+    setText("currentMonth", `${MONTHS[m]} ${y}`);
+    const byDay = {};
+    allOps.filter(o => o.date.startsWith(prefix)).forEach(o => {
+      const d = byDay[o.date] = byDay[o.date] || { inc: 0, exp: 0 };
+      if (o.kind === "income") d.inc += Math.abs(num(o.amount)); else if (o.kind === "expense") d.exp += Math.abs(num(o.amount));
+    });
+
+    let html = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map(n => `<div class="day-name">${n}</div>`).join("")
+      + '<div class="day empty"></div>'.repeat(first);
+    for (let d = 1; d <= last; d++) {
+      const ds = `${prefix}-${pad(d)}`, rec = byDay[ds];
+      let cls = "day", info = "";
+      if (ds === today) cls += " today";
+      if (ds === selectedDate) cls += " selected";
+      if (rec) {
+        cls += rec.inc > 0 && rec.exp > 0 ? " mix" : rec.inc > 0 ? " pos" : " neg";
+        info = (rec.inc > 0 ? `<div class="orders-info">+${fmt(Math.round(rec.inc))}</div>` : "") + (rec.exp > 0 ? `<div class="orders-info">−${fmt(Math.round(rec.exp))}</div>` : "");
+      }
+      html += `<div class="${cls}" data-date="${ds}"><div class="day-number">${d}</div>${info}</div>`;
+    }
+    $("calendar").innerHTML = html;
+    document.querySelectorAll(".day:not(.empty)").forEach(el => {
+      el.addEventListener("click", () => selectDay(el.dataset.date));
+    });
+
+    // === 2. Итоги месяца (все цифры — из общего слоя Calc) ===
+    const M = Calc.month(prefix);
+    setText("statSalary", fmt(M.salary));
+    setText("statIncome", fmt(M.income));
+    setText("statTotalIncome", fmt(M.totalIncome));
+    setText("statExpenses", fmt(M.expenses));
+    setText("statNet", net$(M.net));
+    const jn = Report.journalNote(prefix, State.getOps());
+    const note = jn.kind === "before" ? `ℹ Журнал операций начинается с ${fmtDate(jn.firstEver)} — расходов и доходов за этот месяц нет.`
+      : jn.kind === "partial" ? `ℹ Расходы и доходы учтены с ${fmtDate(jn.firstEver)} — раньше записей нет, итоги неполные.` : "";
+    setText("statNote", note);
+
+    // === 3. Показатели ===
+    const S = Report.summary(M, new Date());
+    setText("statAvgExp", fmt(S.avgExpDay));
+    setText("statSavePct", S.savePct == null ? "—" : S.savePct + "%");
+    setText("statOpsCount", S.opsCount);
+    setText("statBiggest", S.biggest ? fmt(S.biggest.amount) : "—");
+    if ($("statBiggest")) $("statBiggest").title = S.biggest ? S.biggest.cat + ", " + fmtDate(S.biggest.date) : "";
+
+    // === 4. Графики ===
+    const nowYm = UI.date.local().slice(0, 7);
+    const MT = Report.monthlyTotals(allOps, nowYm, 6);
+    const multiYear = new Set(MT.keys.map(k => k.slice(0, 4))).size > 1;
+    drawGroupedChart("chartMonths", MT.keys.map(k => MONTHS_SHORT[+k.slice(5, 7) - 1] + (multiYear ? " " + k.slice(2, 4) : "")), MT.income, MT.expense, "#34c759", "#ff3b30");
+
+    const DT = Report.dailyTotals(allOps, prefix);
+    const dx = DT.days.map((d, i) => [d, DT.expense[i]]).filter(x => x[1] > 0);
+    drawBarChart("chartDays", dx.map(x => x[0]), dx.map(x => x[1]), "#ff3b30");
+
+    const CT = Report.categoryTotals(M.expenseOps), sortedC = CT.list, catTotal = CT.total;
+    const top = sortedC.slice(0, 6).map(([label, value], i) => ({ label, value: Math.round(value), color: PIE_COLORS[i] }));
+    const rest = sortedC.slice(6).reduce((a, [, v]) => a + v, 0);
+    if (rest > 0) top.push({ label: "Остальное", value: Math.round(rest), color: PIE_COLORS[7] });
+    drawPie("pieCats", top);
+
+    const tops = Report.topExpenseDays(M.expenseOps, 5);
+    $("topDaysList").innerHTML = tops.map((d, i) =>
+      `<div class="list-row"><span>${i + 1}. ${fmtDate(d.date)}</span><b>${fmt(d.total)} лей</b></div>`
+    ).join("") || `<div class="list-row muted">Нет данных</div>`;
+
+    // === 5. Прогноз расходов ===
+    const F = Report.forecast(prefix, M, new Date());
+    setText("forecastSpent", fmt(F.spent));
+    setText("forecastDays", `${F.passedDays}/${F.daysInMonth}`);
+    setText("forecastByAvg", fmt(F.byAvg));
+    setText("forecastLeft", net$(F.left));
+
+    // === 6. Категории ===
+    $("categoryList").innerHTML = sortedC.length
+      ? sortedC.map(([c, v]) => `<div class="list-row"><span>${esc(c)}</span><b>${fmt(v)} лей</b></div>`).join("") +
+        `<div class="list-row total-row"><span>Итого</span><b>${fmt(catTotal)} лей</b></div>`
+      : `<div class="list-row muted">Нет расходов</div>`;
+    const incAll = allOps.filter(o => o.date.startsWith(prefix) && isIncome(o));
+    const IT = Report.categoryTotals(incAll);
+    $("incomeList").innerHTML = IT.list.length
+      ? IT.list.map(([c, v]) => `<div class="list-row"><span>${esc(c)}</span><b class="pos">${fmt(v)} лей</b></div>`).join("") +
+        `<div class="list-row total-row"><span>Итого</span><b class="pos">${fmt(IT.total)} лей</b></div>`
+      : `<div class="list-row muted">Нет доходов</div>`;
+  }
+
+  render();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+  window.addEventListener("pageshow", e => { if (e.persisted) render(); });
+</script>
+</body>
+</html>
