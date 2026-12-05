@@ -29,6 +29,23 @@ label{font-size:13px;color:var(--text-dim);display:block;margin-top:6px}
 #ov{display:none;position:fixed;inset:0;background:#0007;align-items:flex-end;z-index:50}#ov.on{display:flex}
 #sh{background:var(--panel);width:100%;max-width:560px;margin:0 auto;border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));max-height:90%;overflow:auto}
 .seg{display:flex;gap:6px;margin-bottom:8px}.seg button{flex:1;padding:9px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);font:inherit;cursor:pointer}.seg button.on{background:var(--accent);color:#fff}
+/* ---- «Разделы»: сводка, сетка 2x2, список ---- */
+.sum{display:block;position:relative;overflow:hidden;border-radius:24px;padding:20px;color:#fff;background:linear-gradient(135deg,#0a84ff,#5e5ce6);box-shadow:0 8px 20px rgba(10,132,255,.28);margin:4px 0 14px;cursor:pointer}
+.sum small{display:block;font-size:14px;font-weight:600;opacity:.85}
+.sum b{display:block;font-size:34px;font-weight:700;margin:6px 0 4px;white-space:nowrap}
+.sum span{font-size:13px;opacity:.75}.sum i{position:absolute;right:18px;top:50%;transform:translateY(-50%);font-style:normal;font-size:20px;opacity:.7}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.tile{--t:10,132,255;display:flex;flex-direction:column;min-height:150px;padding:14px;border-radius:20px;cursor:pointer;color:var(--text);background:linear-gradient(rgba(var(--t),.12),rgba(var(--t),.12)),var(--panel);box-shadow:0 3px 8px rgba(0,0,0,.06);min-width:0}
+.tile .ic{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;background:rgba(var(--t),.2)}
+.tile h3{margin-top:auto;padding-top:10px;font-size:14px;font-weight:600}
+.tile b{font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .cap{font-size:12px;color:var(--text-dim)}
+.tile .pb{height:6px;border-radius:3px;background:rgba(var(--t),.22);margin-top:8px;overflow:hidden}.tile .pb i{display:block;height:100%;border-radius:3px;background:rgb(var(--t))}
+.lst{background:var(--panel);border-radius:20px;overflow:hidden;box-shadow:0 3px 8px rgba(0,0,0,.06);margin-bottom:14px}
+.li{--t:142,142,147;display:flex;align-items:center;gap:12px;padding:12px 16px;cursor:pointer;border-top:.5px solid var(--border)}.li:first-child{border-top:0}.li:active{background:rgba(128,128,128,.12)}
+.li .ci{width:32px;height:32px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;background:rgb(var(--t))}
+.li .t{flex:1;min-width:0;font-size:16px}.li .v{font-size:14px;font-weight:600;color:var(--text-dim);white-space:nowrap}.li .v.r{color:var(--red)}.li .v.g{color:var(--green)}.li .ch{color:var(--text-dim);opacity:.6;font-size:18px;margin-left:-4px}
+.foot{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;color:var(--text-dim);margin:4px 0 10px}.foot a{color:var(--text-dim);text-decoration:none}
 .err{color:var(--red);font-size:14px;min-height:20px}
 .bar{height:8px;background:var(--border);border-radius:4px;overflow:hidden;margin:4px 0 10px}.bar i{display:block;height:100%;background:var(--green)}
 </style></head><body>
@@ -252,19 +269,39 @@ function delW(i){const w=W()[i];ask("Удалить кошелёк «"+w+"»?",(
 
 /* ---- разделы и «ещё» ---- */
 function sect(){
-  return innerNav()+`<div class="card"><h2>Разделы</h2>
-    <button class="bt" onclick="go('wal')">👛 Кошельки</button>
-    <button class="bt" onclick="location.href='budget.html'">💰 Бюджет месяца</button>
-    <button class="bt" onclick="go('debt')">🤝 Долги</button>
-    <button class="bt" onclick="go('cred')">🏛 Кредиты и ломбард</button>
-    <button class="bt" onclick="go('cards')">💳 Кредитные карты</button>
-    <button class="bt" onclick="go('rep')">📊 Отчёты и капитал</button>
-    <button class="bt" onclick="go('goal')">🎯 Цели</button>
-    <button class="bt" onclick="go('reg')">🔁 Регулярные платежи</button>
-    <button class="bt" onclick="go('asset')">🏺 Активы</button>
-    <button class="bt" onclick="go('cat')">🗂 Категории</button>
-    <button class="bt" onclick="location.href='settings.html'">⚙ Копия, импорт и сброс данных → Настройки</button>
-  </div>`}
+  const ym=nowS().slice(0,7),L=x=>fmt(x)+" лей",sg=x=>(x<0?"− ":x>0?"+ ":"")+L(Math.abs(x));
+  const ws=W(),tot=ws.reduce((a,w)=>a+S.kohelki[w]*kurs(cur(w)),0);
+  let bud={v:"—",c:"бюджет",p:null};
+  try{const b=Calc.budget(ym);
+    if(b.exists){const sp=b.cats.reduce((a,c)=>a+c.spent,0),lm=b.cats.reduce((a,c)=>a+c.limit,0);
+      bud={v:L(Math.max(0,Math.round(b.perDay))),c:"можно в день",p:lm>0?sp/lm:null}}
+    else bud={v:"не создан",c:"нажми, чтобы создать",p:null}}catch(e){}
+  const tl=S.kartki.reduce((a,c)=>a+(+c.limit||0),0),td=S.kartki.reduce((a,c)=>a+(+c.dolg||0),0);
+  const gs=Object.keys(S.celi).map(n=>S.celi[n]),ga=gs.reduce((a,g)=>a+gAmt(g),0),gt=gs.reduce((a,g)=>a+(+g.cel||0),0);
+  let net=0;try{net=Calc.month(ym).net}catch(e){}
+  const dO=S.dolgi.filter(d=>d.ostatok>0),owe=dO.filter(d=>d.napr==="Я должен").reduce((a,d)=>a+d.ostatok*kurs(dv(d)),0),lent=dO.filter(d=>d.napr!=="Я должен").reduce((a,d)=>a+d.ostatok*kurs(dv(d)),0),dn=r2(lent-owe);
+  const cr=S.kredity.filter(k=>k.ostatok>0).reduce((a,k)=>a+k.ostatok,0)+S.lombard.filter(b=>b.ostatok>0).reduce((a,b)=>a+b.ostatok,0);
+  const rg=S.regulyarnye.filter(r=>r.tip==="Трата").reduce((a,r)=>a+(+r.summa||0),0);
+  const as=S.aktivy.reduce((a,x)=>a+(+x.ocenka||0),0);
+  const tile=(t,ic,title,val,cap,p,on)=>`<div class="tile" style="--t:${t}" onclick="${on}"><div class="ic">${ic}</div><h3>${title}</h3><b>${val}</b><div class="cap">${cap}</div>${p==null?"":`<div class="pb"><i style="width:${Math.round(Math.min(1,Math.max(0,p))*100)}%"></i></div>`}</div>`;
+  const li=(t,ic,title,val,cls,on)=>`<div class="li" style="--t:${t}" onclick="${on}"><div class="ci">${ic}</div><div class="t">${title}</div><div class="v ${cls||""}">${val}</div><div class="ch">›</div></div>`;
+  return innerNav()+
+  `<div class="sum" onclick="go('wal')"><small>Всего на счетах</small><b>${L(tot)}</b><span>Кошельки: ${ws.length}</span><i>›</i></div>
+  <div class="grid2">
+    ${tile("10,132,255","📊","Бюджет месяца",bud.v,bud.c,bud.p,"location.href='budget.html'")}
+    ${tile("255,149,0","💳","Кредитные карты",S.kartki.length?L(td):"нет карт",S.kartki.length?"долг":"нажми, чтобы добавить",S.kartki.length&&tl>0?td/tl:null,"go('cards')")}
+    ${tile("52,199,89","🎯","Цели",gs.length?L(ga):"нет целей",gs.length?"накоплено":"нажми, чтобы добавить",gs.length&&gt>0?ga/gt:null,"go('goal')")}
+    ${tile("175,82,222","📈","Отчёты и капитал",sg(net),"баланс за месяц",null,"go('rep')")}
+  </div>
+  <div class="lst">
+    ${li("255,59,48","🤝","Долги",dn===0?"нет":sg(dn),dn<0?"r":dn>0?"g":"","go('debt')")}
+    ${li("94,92,230","🏛","Кредиты и ломбард",cr>0?"− "+L(cr):"нет",cr>0?"r":"","go('cred')")}
+    ${li("48,176,199","🔁","Регулярные платежи",rg>0?L(rg)+"/мес":"нет","","go('reg')")}
+    ${li("162,132,94","🏺","Активы",as>0?L(as):"нет",as>0?"g":"","go('asset')")}
+    ${li("255,45,85","🗂","Категории",S.kat_trat.length+S.kat_dohodov.length,"","go('cat')")}
+  </div>
+  <div class="foot"><a href="settings.html">⚙ Настройки</a><a href="settings.html">Копия, импорт и сброс данных</a></div>`}
+
 /* ---- бюджет: теперь отдельная вкладка «Бюджет» (лимиты хранятся там же — ключ byudzhety) ---- */
 function bud(){return innerNav()+back("Бюджет")+`<div class="card"><div class="mut">Бюджет — отдельная вкладка: лимиты по категориям, дневной остаток и платежи месяца.</div><button class="bt pri" style="margin-top:8px" onclick="location.href='budget.html'">💰 Открыть бюджет</button></div>`}
 
