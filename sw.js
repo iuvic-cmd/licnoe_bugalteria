@@ -1,4 +1,4 @@
-const CACHE_NAME = 'buh-v3';
+const CACHE_NAME = 'buh-v5';
 const ASSETS = [
   './',
   './today.html',
@@ -23,6 +23,20 @@ const ASSETS = [
   './js/domain/integrity.js',
   './js/domain/report.js',
   './js/domain/plan.js',
+  './sounds/done.mp3',
+  './sounds/err.mp3',
+  './sounds/flip.mp3',
+  './sounds/income.mp3',
+  './sounds/ok.mp3',
+  './sounds/page.mp3',
+  './sounds/pay.mp3',
+  './sounds/spend.mp3',
+  './sounds/tap.mp3',
+  './sounds/transfer.mp3',
+  './sounds/undo.mp3',
+  './sounds/win.mp3',
+  './budget-simple.html',
+  './js/lib/export.js',
   './manifest.json',
   './icon-180.png',
   './icon-192.png',

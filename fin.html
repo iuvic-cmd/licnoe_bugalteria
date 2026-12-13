@@ -73,6 +73,7 @@ label{font-size:13px;color:var(--text-dim);display:block;margin-top:6px}
 <script>Schema.run();</script>
 <script src="js/domain/selectors.js"></script>
 <script src="js/domain/finance-api.js"></script>
+<script src="js/domain/integrity.js"></script>
 
 <script>
 try{Theme.init()}catch(e){}
@@ -117,7 +118,7 @@ function save(){
   BASE=c;
 }
 
-let tab="sect",q="",lim=40,RP="m",MF=null,MM=[];
+let tab="sect",q="",lim=40,RP="m",MF=null,MM=[],hw="",hp="all",hq="";
 const $=id=>document.getElementById(id);
 const esc=UI.esc;
 const SY={MDL:"лей",USD:"$",EUR:"€"};
@@ -172,7 +173,7 @@ $("ov").addEventListener("click",e=>{if(e.target.id==="ov")closeSheet()});
 function ask(t,yes){$("sh").innerHTML=`<p>${esc(t)}</p><button class="bt pri" id="yes">Да</button><button class="bt" onclick="closeSheet()">Нет</button>`;$("ov").classList.add("on");$("yes").onclick=()=>{closeSheet();yes()}}
 function mm(t,it){$("sh").innerHTML=`<h2>${t}</h2>`+it.map((x,i)=>`<button class="bt${i?"":" pri"}" onclick="MM[${i}]()">${x[0]}</button>`).join("")+`<button class="bt" onclick="closeSheet()">Закрыть</button>`;MM=it.map(x=>x[1]);$("ov").classList.add("on")}
 function mini(t,fs,ok,hint){MF={fs,ok};$("sh").innerHTML=`<h2>${t}</h2>${hint?`<div class="mut">${hint}</div>`:""}`+fs.map(f=>f[2]?`<label>${f[1]}</label><select id="m_${f[0]}">${opt(f[2],f[3])}</select>`:`${f[5]?`<label>${f[1]}</label>`:""}<input id="m_${f[0]}" placeholder="${f[1]}" value="${esc(f[3]??"")}"${f[4]?' inputmode="decimal"':""}${f[5]?` type="${f[5]}"`:""}>`).join("")+`<div class="err" id="m_e"></div><button class="bt pri" onclick="miniOk()">Готово</button><button class="bt" onclick="closeSheet()">Отмена</button>`;$("ov").classList.add("on")}
-function miniOk(){const v={};MF.fs.forEach(f=>v[f[0]]=$("m_"+f[0]).value.trim());try{MF.ok(v);save();closeSheet();render();toast("Сохранено")}catch(e){$("m_e").textContent=typeof e==="string"?e:e.message}}
+function miniOk(){const v={};MF.fs.forEach(f=>v[f[0]]=$("m_"+f[0]).value.trim());try{MF.ok(v);save();closeSheet();render();toast("Сохранено")}catch(e){Sound.play("err");$("m_e").textContent=typeof e==="string"?e:e.message}}
 
 /* ---- форма быстрой операции ---- */
 /* ---- «В план месяца»: к какому месяцу плана отнести платёж (по умолчанию — по дате) ---- */
@@ -205,7 +206,7 @@ function submit(tip){
       FinanceAPI.cardBuy({date:dt,cardId:+$("f_w").value.slice(5),category:k,sub:$("f_p")?$("f_p").value:"",amount:s,note:n,pm:$("f_pm").value});load()}
     else addOp(tip,$("f_w").value,$("f_k").value,s,n,dt,$("f_pm").value,$("f_p")?$("f_p").value:"");
     closeSheet();render();toast("Сохранено")
-  }catch(e){$("f_e").textContent=typeof e==="string"?e:e.message}}
+  }catch(e){Sound.play("err");$("f_e").textContent=typeof e==="string"?e:e.message}}
 
 /* ---- операции ---- */
 function row(z){
@@ -225,12 +226,12 @@ function editCardOp(id){const z=ops().find(x=>x.id===id),L=S.kat_trat.includes(z
   mini("Покупка по карте",[["k","Категория",L,z.kat],["p","Подкатегория",[NP].concat(subsOf("expense",z.kat)),z.pod||NP],["n","Заметка",null,z.zametka||""]],v=>{FinanceAPI.cardOpEdit({id,category:v.k,sub:v.p===NP?"":v.p,note:v.n});load()},"Сумма и долг по карте не меняются.");
   $("m_k").onchange=()=>{$("m_p").innerHTML=opt([NP].concat(subsOf("expense",$("m_k").value)),NP)}}
 function editOp(id){const z=ops().find(x=>x.id===id),L=z.tip==="Трата"?S.kat_trat:S.kat_dohodov,kind=kindOfTip(z.tip),NP="— без подкатегории —";
-  mini("Изменить",[["k","Категория",L.includes(z.kat)?L:L.concat(z.kat),z.kat],["p","Подкатегория",[NP].concat(subsOf(kind,z.kat)),z.pod||NP],["s","Сумма",null,z.summa,1],["d","Дата",null,(z.data||"").slice(0,10),0,"date"],["w","Кошелёк",W(),z.koshel],["n","Заметка",null,z.zametka||""]],v=>{FinanceAPI.opEdit({id,category:v.k,sub:v.p===NP?"":v.p,amount:v.s,date:v.d,wallet:v.w,note:v.n});load()});
+  mini("Изменить",[["k","Категория",L.includes(z.kat)?L:L.concat(z.kat),z.kat],["p","Подкатегория",[NP].concat(subsOf(kind,z.kat)),z.pod||NP],["s","Сумма",null,z.summa,1],["d","Дата",null,(z.data||"").slice(0,10),0,"date"],["w","Кошелёк (той же валюты: "+cur(z.koshel)+")",W().filter(w=>cur(w)===cur(z.koshel)),z.koshel],["n","Заметка",null,z.zametka||""]],v=>{FinanceAPI.opEdit({id,category:v.k,sub:v.p===NP?"":v.p,amount:v.s,date:v.d,wallet:v.w,note:v.n});load()});
   $("m_k").onchange=()=>{$("m_p").innerHTML=opt([NP].concat(subsOf(kind,$("m_k").value)),NP)}}
 
 /* ---- навигация ---- */
 function innerNav(){
-  const sub=["bud","debt","cred","cards","rep","goal","reg","asset","cat","wal"];
+  const sub=["bud","debt","cred","cards","rep","goal","reg","asset","cat","wal","whist"];
   const on=sub.includes(tab)?"sect":tab==="hist"?"home":tab;
   const T=[["home","🏠 Главная"],["sect","🗂 Разделы"]];
   return `<div class="inner-nav">${T.map(([k,l])=>`<button class="${on===k?"on":""}" onclick="go('${k}')">${l}</button>`).join("")}</div>`}
@@ -244,7 +245,7 @@ function home(){
   const last=byDate().slice(0,5).map(row).join("")||'<div class="mut">Пока нет операций</div>';
   return innerNav()+
   `<div class="card"><div class="mut">Всего в кошельках</div><h1>${fmt(tot)} лей</h1>${S.kartki.length?(()=>{const cd=r2(S.kartki.reduce((a,c)=>a+(+c.dolg||0),0));return `<div class="mut">Долг по кредиткам <b class="r">−${fmt(cd)}</b> · с учётом долга <b class="${tot-cd<0?"r":""}">${tot-cd<0?"−":""}${fmt(Math.abs(tot-cd))}</b></div>`})():""}<div class="two"><div><div class="mut">Доходы за месяц</div><b class="g">+${fmt(inc)}</b></div><div><div class="mut">Траты за месяц</div><b class="r">-${fmt(sp)}</b></div></div></div>
-  <div class="card"><h2>Кошельки</h2>${ws.map(w=>`<div class="row" onclick="go('wal')"><span>${esc(w)} <span class="mut">${esc(cur(w))}</span></span><b>${fmt(S.kohelki[w])} ${esc(sym(w))}</b></div>`).join("")}</div>
+  <div class="card"><h2>Кошельки</h2>${ws.map(w=>`<div class="row" onclick="go('wal')"><span>${esc(w)} <span class="mut">${esc(cur(w))}</span></span><b>${fmt(S.kohelki[w])} ${esc(sym(w))}</b></div>`).join("")}<button class="bt" style="margin-top:8px" onclick="openWH(-1)">📜 История кошелька</button></div>
   <div class="card"><h2>Последние операции</h2>${last}<button class="bt pri" style="margin-top:10px" onclick="go('hist')">🕘 Вся история</button></div>`}
 
 /* ---- история ---- */
@@ -257,15 +258,43 @@ function hist(){
 function wal(){
   const cs=[...new Set(W().map(cur).concat(Object.keys(S.kursy)))].filter(c=>c!=="MDL");
   return innerNav()+back("Кошельки")+
-  `<div class="card"><h2>Кошельки · нажми для действий</h2>${W().map((w,i)=>`<div class="row" onclick="walMenu(${i})"><span>✎ ${esc(w)} <span class="mut">${esc(cur(w))}</span></span><b>${fmt(S.kohelki[w])} ${esc(sym(w))}</b></div>`).join("")}${S.kartki.length?`<div class="mut" style="margin:12px 0 2px">💳 Кредитные карты · не входят в общий итог</div>`+S.kartki.map(c=>{const bl=r2(c.limit-c.dolg);return `<div class="row" onclick="go('cards')"><span>💳 ${esc(c.nazvanie)} <span class="mut">долг ${fmt(c.dolg)}</span></span><b class="${bl<0?"r":""}">${bl<0?"−":""}${fmt(Math.abs(bl))} лей</b></div>`}).join(""):""}</div>
+  `<div class="card"><h2>Кошельки · нажми для действий</h2><button class="bt pri" style="margin-bottom:8px" onclick="openWH(-1)">📜 История кошелька</button>${W().map((w,i)=>`<div class="row" onclick="walMenu(${i})"><span>✎ ${esc(w)} <span class="mut">${esc(cur(w))}</span></span><b>${fmt(S.kohelki[w])} ${esc(sym(w))}</b></div>`).join("")}${S.kartki.length?`<div class="mut" style="margin:12px 0 2px">💳 Кредитные карты · не входят в общий итог</div>`+S.kartki.map(c=>{const bl=r2(c.limit-c.dolg);return `<div class="row" onclick="go('cards')"><span>💳 ${esc(c.nazvanie)} <span class="mut">долг ${fmt(c.dolg)}</span></span><b class="${bl<0?"r":""}">${bl<0?"−":""}${fmt(Math.abs(bl))} лей</b></div>`}).join(""):""}</div>
   ${cs.length?`<div class="card"><h2>Курсы к лею</h2>${cs.map(c=>`<label>1 ${esc(c)} =</label><input inputmode="decimal" value="${S.kursy[c]||""}" onchange="setRate('${esc(c)}',this.value)">`).join("")}</div>`:""}
   <div class="card"><h2>Новый кошелёк</h2><input id="nw" placeholder="Название"><select id="nc"><option>MDL</option><option>USD</option><option>EUR</option></select><input id="nr" inputmode="decimal" placeholder="Курс к лею (для USD/EUR)"><button class="bt pri" onclick="addW()">Добавить</button></div>`}
 function setRate(c,v){try{FinanceAPI.rateSet(c,v);load();render();toast("Курс сохранён")}catch(e){err(e)}}
 function addW(){try{FinanceAPI.walletAdd({name:$("nw").value,currency:$("nc").value,rate:num($("nr").value)});load();render();toast("Кошелёк добавлен")}catch(e){err(e)}}
-function walMenu(i){const w=W()[i];mm(`${esc(w)}: ${fmt(S.kohelki[w])} ${esc(sym(w))}`,[["⚖️ Корректировка баланса",()=>corr(i)],["✏️ Переименовать",()=>ren(i)],["🗑 Удалить",()=>delW(i)]])}
+function walMenu(i){const w=W()[i];mm(`${esc(w)}: ${fmt(S.kohelki[w])} ${esc(sym(w))}`,[["📜 История кошелька",()=>{closeSheet();openWH(i)}],["⚖️ Корректировка баланса",()=>corr(i)],["✏️ Переименовать",()=>ren(i)],["🗑 Удалить",()=>delW(i)]])}
 function corr(i){const w=W()[i];mini("Корректировка: "+esc(w),[["r","Реальный остаток ("+sym(w)+")",null,S.kohelki[w],1],["n","Заметка"]],v=>{FinanceAPI.adjust({wallet:w,actual:v.r,note:v.n});load()},"Сейчас в учёте: "+fmt(S.kohelki[w]))}
 function ren(i){const w=W()[i];mini("Переименовать",[["n","Название",null,w]],v=>{FinanceAPI.walletRename(w,v.n);load()})}
 function delW(i){const w=W()[i];ask("Удалить кошелёк «"+w+"»?",()=>{try{FinanceAPI.walletRemove(w);load();render()}catch(e){err(e)}})}
+
+/* ---- история кошелька ---- */
+function openWH(i){if(i>=0)hw=W()[i];hq="";lim=40;go("whist")}
+function wPeriod(z){const d=String(z.data||""),n=nowS();
+  if(hp==="month")return d.startsWith(n.slice(0,7));
+  if(hp==="prev"){let y=+n.slice(0,4),m=+n.slice(5,7)-1;if(!m){m=12;y--}return d.startsWith(y+"-"+String(m).padStart(2,"0"))}
+  if(hp==="year")return d.startsWith(n.slice(0,4));
+  return true}
+function whist(){
+  const ws=W();
+  if(!ws.length)return innerNav()+back("История кошелька","wal")+'<div class="mut">Кошельков нет</div>';
+  if(!(hw in S.kohelki))hw=ws[0];
+  const t=hq.toLowerCase(),sy=esc(sym(hw));let bal=+S.kohelki[hw]||0;const all=[];
+  byDate().forEach(z=>{const mv=Integrity.moves(z).filter(x=>x[0]===hw);if(!mv.length)return;
+    const d=r2(mv.reduce((a,x)=>a+x[1],0));all.push({z,d,b:r2(bal)});bal=r2(bal-d)});
+  const list=all.filter(e=>wPeriod(e.z)&&(!t||[e.z.kat,e.z.pod,e.z.koshel,e.z.kuda,e.z.zametka,e.z.tip,e.z.data].join(" ").toLowerCase().includes(t)));
+  let inc=0,out=0;list.forEach(e=>{if(e.d>0)inc+=e.d;else out-=e.d});
+  const PL=[["all","Всё время"],["month","Этот месяц"],["prev","Прошлый месяц"],["year","Этот год"]];
+  const rw=e=>{const z=e.z,w=z.koshel||"",ttl=z.kat?z.kat+(z.pod?" › "+z.pod:""):(z.kuda?w+" → "+z.kuda:z.tip),c=e.d>0?"g":e.d<0?"r":"";
+    return `<div class="row" onclick="opMenu(${z.id})"><div>${esc(ttl)}<div class="mut">${esc((z.data||"").slice(0,16))} · ${esc(z.tip)}${z.zametka?" · "+esc(z.zametka):""}</div></div><div style="text-align:right"><b class="${c}">${e.d>0?"+":e.d<0?"−":""}${fmt(Math.abs(e.d))} ${sy}</b><div class="mut">${fmt(e.b)} ${sy}</div></div></div>`};
+  return innerNav()+back("История кошелька","wal")+
+  `<div class="card"><label>Кошелёк</label><select onchange="hw=W()[this.value];lim=40;render()">${ws.map((w,i)=>`<option value="${i}"${w===hw?" selected":""}>${esc(w)} · ${esc(cur(w))}</option>`).join("")}</select>
+  <label>Период</label><select onchange="hp=this.value;lim=40;render()">${PL.map(p=>`<option value="${p[0]}"${p[0]===hp?" selected":""}>${p[1]}</option>`).join("")}</select>
+  <div class="mut" style="margin-top:8px">Сейчас на кошельке</div><h1>${fmt(S.kohelki[hw])} ${sy}</h1>
+  <div class="two"><div><div class="mut">Пришло</div><b class="g">+${fmt(inc)}</b></div><div><div class="mut">Ушло</div><b class="r">−${fmt(out)}</b></div></div></div>
+  <input placeholder="Поиск" value="${esc(hq)}" oninput="hq=this.value;lim=40;render(1)">
+  <div class="card" style="margin-top:8px">${list.slice(0,lim).map(rw).join("")||'<div class="mut">Операций нет</div>'}</div>${list.length>lim?'<button class="bt" onclick="lim+=40;render()">Показать ещё</button>':""}
+  <div class="mut">Справа под суммой — остаток кошелька после операции. Нажми на операцию, чтобы изменить или отменить.</div>`}
 
 /* ---- разделы и «ещё» ---- */
 function sect(){
@@ -346,17 +375,24 @@ function goalFlow(i,inn){const n=Object.keys(S.celi)[i],g=S.celi[n],gw=gW(g),ws=
 /* ---- регулярные ---- */
 const regOk=r=>{const d=new Date(),dm=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();return r.posl!==nowS().slice(0,7)&&d.getDate()>=Math.min(r.den,dm)};
 function reg(){return innerNav()+back("Регулярные платежи")+`<div class="card">${S.regulyarnye.map((r,i)=>`<div class="row" onclick="regMenu(${i})"><div>${r.tip==="Трата"?"➖":"➕"} ${esc(r.nazvanie)}<div class="mut">${esc(r.kat)} · ${esc(r.koshel)} · ${r.den}-го${regOk(r)?" · 🔔 пора":""}</div></div><b>${fmt(r.summa)}</b></div>`).join("")||'<div class="mut">Нет</div>'}</div><button class="bt pri" onclick="newR()">Добавить платёж</button>`}
-function newR(){mini("Регулярный платёж",[["t","Тип",["Трата","Доход"]],["n","Название"],["k","Категория",S.kat_trat],["w","Кошелёк",W()],["s","Сумма",null,"",1],["d","День месяца (1-31)",null,"",1]],v=>{
+function newR(){mini("Регулярный платёж",[["t","Тип",["Трата","Доход"]],["n","Название"],["k","Категория",S.kat_trat],["p","Подкатегория",["— без подкатегории —"].concat(subsOf("expense",S.kat_trat[0])),"— без подкатегории —"],["w","Кошелёк",W()],["s","Сумма",null,"",1],["d","День месяца (1-31)",null,"",1]],v=>{
   const d=Math.round(num(v.d));if(!v.n||!v.k)throw"Заполни название и категорию";if(!(d>=1&&d<=31))throw"День от 1 до 31";
-  S.regulyarnye.push({nazvanie:v.n,tip:v.t,kat:v.k,koshel:v.w,summa:pos(v.s),den:d,posl:""})});
-  $("m_t").onchange=()=>{$("m_k").innerHTML=opt($("m_t").value==="Доход"?S.kat_dohodov:S.kat_trat)}}
+  const r={nazvanie:v.n,tip:v.t,kat:v.k,koshel:v.w,summa:pos(v.s),den:d,posl:""};if(v.p&&v.p!=="— без подкатегории —"&&subsOf(v.t==="Доход"?"income":"expense",v.k).includes(v.p))r.pod=v.p;S.regulyarnye.push(r)});
+  const NPR="— без подкатегории —",fillP=()=>{$("m_p").innerHTML=opt([NPR].concat(subsOf($("m_t").value==="Доход"?"income":"expense",$("m_k").value)),NPR)};
+  $("m_t").onchange=()=>{$("m_k").innerHTML=opt($("m_t").value==="Доход"?S.kat_dohodov:S.kat_trat);fillP()};$("m_k").onchange=fillP}
 function regMenu(i){const r=S.regulyarnye[i],it=[],fin=()=>{r.posl=nowS().slice(0,7);save();closeSheet();render()};
-  if(regOk(r))it.push(["✅ Провести сейчас",()=>{try{addOp(r.tip,r.koshel,r.kat,r.summa,r.nazvanie);fin();toast("Проведено")}catch(e){closeSheet();err(e)}}],["⏭ Пропустить в этом месяце",fin]);
+  if(regOk(r))it.push(["✅ Провести сейчас",()=>{try{addOp(r.tip,r.koshel,r.kat,r.summa,r.nazvanie,undefined,undefined,r.pod);fin();toast("Проведено")}catch(e){closeSheet();err(e)}}],["⏭ Пропустить в этом месяце",fin]);
   it.push(["🗑 Удалить",()=>{S.regulyarnye.splice(i,1);save();closeSheet();render()}]);mm(esc(r.nazvanie),it)}
 
 /* ---- категории ---- */
-function cat(){const L=(t,a)=>`<div class="card"><h2>${t}</h2>`+(t==="Траты"?`<div class="mut" style="margin-bottom:6px">📌 — обязательный платёж: траты по нему не уменьшают «Можно в день» в Бюджете, а идут в «Платежи». Нажмите на категорию, чтобы включить. ↳ — подкатегории (второй уровень): добавляются через меню категории.</div>`:"")+a.map((k,i)=>`<div class="row" onclick="chC('${t[0]}',${i})"><span>${esc(k)}${t==="Траты"&&(S.kat_fixed||[]).includes(k)?" 📌":""}</span><b>✎</b></div>`+subsOf(t==="Траты"?"expense":"income",k).map((p,j)=>`<div class="row" style="padding-left:24px" onclick="chS('${t[0]}',${i},${j})"><span>↳ ${esc(p)}</span><b>✎</b></div>`).join("")).join("")+"</div>";
-  return innerNav()+back("Категории")+L("Траты",S.kat_trat)+L("Доходы",S.kat_dohodov)+`<button class="bt pri" onclick="newC()">Добавить категорию</button><button class="bt" onclick="stdCats()">📥 Загрузить стандартный набор</button><div class="mut">Стандартный набор (категории с эмодзи и подкатегории) добавляется к вашим: ничего не удаляется, лишнее можно убрать вручную.</div>`}
+function cat(){
+  const hint=`<div class="mut" style="margin-bottom:8px">Нажмите на категорию — переименовать, обязательный платёж 📌, удалить. <b>＋</b> — добавить подкатегорию. Нажмите на подкатегорию — переименовать или удалить.</div>`;
+  const L=(t,a)=>{const kind=t==="Траты"?"expense":"income",k=t[0];
+    return `<div class="card"><h2>${t==="Траты"?"📉 Расходы":"📈 Доходы"}</h2>`+(t==="Траты"?hint:"")+a.map((c,i)=>{const sb=subsOf(kind,c);
+      return `<div class="catblk"><div class="row cathd" onclick="chC('${k}',${i})"><span><b>${esc(c)}</b>${t==="Траты"&&(S.kat_fixed||[]).includes(c)?" 📌":""}${sb.length?` <span class="mut">· ${sb.length}</span>`:""}</span><span><button class="catplus" onclick="event.stopPropagation();newS('${k}',${i})" aria-label="Добавить подкатегорию">＋</button></span></div>`+
+        sb.map((p,j)=>`<div class="row catsub" onclick="chS('${k}',${i},${j})"><span>${esc(p)}</span><span class="mut">✎</span></div>`).join("")+`</div>`}).join("")+`</div>`};
+  return innerNav()+back("Категории")+`<style>.catblk{margin:2px 0 10px}.cathd{border-top:0!important;padding:8px 0}.catsub{margin-left:12px;padding:7px 0 7px 12px;border-top:0!important;border-left:2px solid var(--border);font-size:14px}.catplus{width:34px;height:30px;border:1px solid var(--border);border-radius:9px;background:var(--panel);color:var(--text);font-size:18px;line-height:1}</style>`+
+    L("Траты",S.kat_trat)+L("Доходы",S.kat_dohodov)+`<button class="bt pri" onclick="newC()">Добавить категорию</button><button class="bt" onclick="stdCats()">📥 Загрузить стандартный набор</button>`}
 /* Стандартный набор: совпадающие по названию категории получают эмодзи, недостающие категории и подкатегории добавляются */
 const plainN=x=>String(x||"").replace(/^[^A-Za-zА-Яа-яЁё0-9]+/,"").trim().toLowerCase();
 function stdCats(){
@@ -489,7 +525,7 @@ function cardMenu(id){const c=S.kartki.find(x=>x.id===id);
 
 /* ---- рендер ---- */
 function render(keep){
-  const map={home,hist,wal,sect,bud,debt,rep,cred,goal,asset,cat,reg,cards};
+  const map={home,hist,wal,whist,sect,bud,debt,rep,cred,goal,asset,cat,reg,cards};
   const f=keep&&document.activeElement&&document.activeElement.tagName==="INPUT";
   $("app").innerHTML=(map[tab]||home)();
   if(f){const i=$("app").querySelector("input");if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}}

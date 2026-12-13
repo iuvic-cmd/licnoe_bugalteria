@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Бухгалтерия">
-<link rel="stylesheet" href="css/theme.css">
+  <link rel="stylesheet" href="css/theme.css">
   <link rel="stylesheet" href="css/components.css">
   <style>
     .container { max-width: 480px; margin: 0 auto; padding: 16px; padding-top: calc(16px + env(safe-area-inset-top, 0px)); padding-bottom: 90px; }
@@ -36,6 +36,12 @@
     .bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
     .bar i { display: block; height: 100%; width: 0; background: var(--green); transition: width .25s; }
     .sum-sub { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--text-dim); }
+    .pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .pairs > div { min-width: 0; }
+    .pairs small { display: block; font-size: 12px; font-weight: 700; color: var(--muted, #8e8e93); text-transform: uppercase; letter-spacing: .3px; }
+    .pairs b { display: block; font-size: 26px; font-weight: 800; color: var(--accent); margin: 2px 0; overflow-wrap: anywhere; }
+    .pairs b.neg { color: var(--red); }
+    .pairs i { display: block; font-style: normal; font-size: 12px; color: var(--muted, #8e8e93); }
     .sum-inc { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 14px; }
     .sum details { margin-top: 10px; }
     .sum summary { font-size: 13px; color: var(--accent); cursor: pointer; font-weight: 600; }
@@ -99,6 +105,8 @@
     .modal-box label.chk input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
     .hint { font-size: 12px; color: var(--text-dim); margin-top: 6px; line-height: 1.4; }
     .err { color: var(--red); font-size: 13px; min-height: 18px; margin-top: 6px; }
+  .carry{display:flex;gap:10px;align-items:flex-start;margin-top:10px;padding:10px;border:1px dashed var(--border);border-radius:10px;font-size:13px;line-height:1.4;cursor:pointer}
+  .carry input{width:20px;height:20px;flex:none;margin-top:1px;accent-color:var(--accent)}
   .linkbtn{width:100%;margin-top:8px;padding:11px;border:1px dashed var(--accent);border-radius:10px;background:transparent;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
 .lpick{max-height:48vh;overflow:auto;margin:6px 0;border:1px solid var(--border);border-radius:10px}
 .lrow{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-bottom:1px solid var(--border);cursor:pointer}
@@ -124,6 +132,11 @@
     <div class="bar"><i id="barFill"></i></div>
     <div class="sum-sub"><span id="sumPaid"></span><span id="sumCnt"></span></div>
     <div class="sum-inc" id="sumInc" style="display:none"></div>
+    <label class="carry" id="carryRow" style="display:none"><input type="checkbox" id="carryChk" onchange="setCarry(this.checked)"><span id="carryTxt"></span></label>
+    <div class="pairs" id="pairs" style="display:none">
+      <div id="pairPot"><small>💵 В котле осталось</small><b id="pairPotV">0</b><i id="pairPotS"></i></div>
+      <div id="pairMine"><small>👤 Мои остались</small><b id="pairMineV">0</b><i id="pairMineS"></i></div>
+    </div>
     <details>
       <summary>Подробнее</summary>
       <div class="totals">
@@ -193,10 +206,23 @@
       <input id="tFact" inputmode="decimal" placeholder="0">
     </div>
     <label>Для какого месяца бюджета</label>
-    <select id="tBm"></select>
+    <div style="display:flex;gap:8px;align-items:center"><input type="month" id="tBm" style="flex:1;min-width:0"><button type="button" class="bt" style="width:auto;margin:0;padding:10px 12px" onclick="$('tBm').value=''">Как у плана</button></div>
     <div class="hint">Нужно, если платёж в одном месяце, а в бюджет идёт другого (например, газ за ноябрь, оплата в декабре).</div>
+    <label>В бюджете (платежи месяца)</label>
+    <select id="tBud">
+      <option value="">По правилам (само решит, дублирует ли)</option>
+      <option value="on">Всегда учитывать в платежах</option>
+      <option value="off">Не учитывать в бюджете</option>
+    </select>
+    <div class="hint">Если платёж не виден в «Бюджете» — проверьте здесь: «Не учитывать» прячет его оттуда.</div>
+    <label>Чьи деньги</label>
+    <select id="tFrom" onchange="fromChanged()">
+      <option value="mine">Мои деньги</option>
+      <option value="pot">Общий котёл</option>
+    </select>
+    <div class="hint" id="tFromHint"></div>
     <label>Блок</label>
-    <select id="tSection"></select>
+    <select id="tSection" onchange="syncFrom()"></select>
     <details class="more-f" id="tMore">
       <summary>Дополнительно</summary>
       <label>Заметка</label>
@@ -210,7 +236,7 @@
         <option value="cat">🗂 Траты по категории</option>
         <option value="debt">🤝 Возврат долга человеку</option>
         <option value="inc">💵 Доходы по категории</option>
-        <option value="salary">💼 Зарплата (доходы категории «Зарплата»)</option>
+        <option value="salary">💼 Зарплата за месяц плана</option>
       </select>
       <div id="tCatWrap" style="display:none">
         <input id="tCat" list="catList" placeholder="Категория или имя">
@@ -229,6 +255,24 @@
   </div>
 </div>
 
+<!-- Зачисление взноса в кошелёк котла -->
+<div id="potModal" class="modal">
+  <div class="modal-box">
+    <h3>Взнос в общий котёл</h3>
+    <div class="hint" id="potInfo"></div>
+    <label>Сумма (лей)</label>
+    <input id="potAmt" type="number" inputmode="decimal">
+    <label>Откуда деньги</label>
+    <select id="potFrom"></select>
+    <div class="err" id="potErr"></div>
+    <div class="row">
+      <button class="ok" onclick="potConfirm()">✅ Зачислить</button>
+      <button class="no" onclick="potMarkOnly()">Только отметить</button>
+      <button class="no" onclick="potCancel()">Отмена</button>
+    </div>
+  </div>
+</div>
+
 <!-- Модалка блока -->
 <div id="secModal" class="modal">
   <div class="modal-box">
@@ -238,6 +282,9 @@
     <label>Что в блоке</label>
     <select id="secType"><option value="out">💸 Расходы</option><option value="inc">💵 Доходы</option></select>
     <label class="chk"><input type="checkbox" id="secPot"> Общий котёл (отдельный итог)</label>
+    <label class="chk"><input type="checkbox" id="secRec"> 🔁 Повторять задачи блока каждый месяц</label>
+    <div class="hint">Новый месяц получит все задачи блока заново (не оплачены, факт 0). Лишнюю задачу удалите в нужном месяце — дальше она подтягиваться не будет.</div>
+    <button class="linkbtn" id="secPull" style="display:none" onclick="pullRecurring()">↻ Добавить недостающие из прошлого месяца</button>
     <div class="err" id="secErr"></div>
     <div class="row">
       <button class="ok" onclick="saveSection()">💾 Сохранить</button>
@@ -320,6 +367,7 @@
 <script>Schema.run();</script>
 <script src="js/domain/selectors.js"></script>
 <script src="js/domain/plan.js"></script>
+<script src="js/domain/finance-api.js"></script>
 <script>
   Theme.init();
   const $ = id => document.getElementById(id);
@@ -382,6 +430,24 @@
   const detectSrc = Plan.detectSrc;
 
   // ---- Автозадачи из «Финансов»: кредиты, кредитки, ломбард, регулярные платежи ----
+  // Автозадачи: ищем уже существующую задачу по id во ВСЕХ блоках (пользователь мог перенести её, например в «из общего котла»),
+  // новые кладём в блок secKey. Задачи, которых больше нет в списке, убираем из любого блока (если они не закрыты).
+  function applyAuto(pl, ym, secKey, secTitle, wanted, flag) {
+    const all = () => pl.sections.flatMap(s => s.tasks);
+    let sec = pl.sections.find(s => s.key === secKey);
+    const fresh = wanted.filter(w => !all().some(x => x.id === w.id));
+    if (!sec && fresh.length) { sec = { key: secKey, title: secTitle, tasks: [] }; pl.sections.push(sec); }
+    wanted.forEach(w => {
+      const t = all().find(x => x.id === w.id);
+      if (t) {
+        t.title = w.title; t.src = w.src; t.note = w.note;
+        if (!t.planEdited) t.plan = w.plan;
+      } else sec.tasks.push({ id: w.id, title: w.title, note: w.note, plan: w.plan, fact: 0, done: false, src: w.src, [flag]: true });
+    });
+    const ids = new Set(wanted.map(w => w.id));
+    pl.sections.forEach(x => { x.tasks = x.tasks.filter(t => !t[flag] || ids.has(t.id) || t.done || factOf(t, ym) > 0); });
+    if (sec && !sec.tasks.length && pl.sections.length > 1) pl.sections = pl.sections.filter(x => x !== sec);
+  }
   const FIN_KEY = "fin_auto";
   const autoOff = () => AppStorage.get("plan_auto_off", []) || [];
   const finWanted = () => autoOff().includes("group:fin") ? [] : Calc.finWanted().filter(w => !autoOff().includes(w.id));
@@ -391,23 +457,10 @@
     if (!pl) return false;
     const before = JSON.stringify(pl);
     const off = pl.finOff || [];
-    const manual = pl.sections.flatMap(s => s.tasks).filter(t => !t.fin);
+    const manual = pl.sections.flatMap(s => s.tasks).filter(t => !t.fin && !t.sc);
     const wanted = finWanted().filter(w => !off.includes(w.id) && !manual.some(t =>
       (w.agg && t.src === w.agg) || t.src === w.src || String(t.title).toLowerCase().includes(String(w.name).toLowerCase())));
-    let sec = pl.sections.find(s => s.key === FIN_KEY);
-    if (!sec && wanted.length) { sec = { key: FIN_KEY, title: "🏦 Платежи из «Финансов»", tasks: [] }; pl.sections.push(sec); }
-    if (sec) {
-      wanted.forEach(w => {
-        const t = sec.tasks.find(x => x.id === w.id);
-        if (t) {
-          t.title = w.title; t.src = w.src; t.note = w.note;
-          if (!t.planEdited) t.plan = w.plan;
-        } else sec.tasks.push({ id: w.id, title: w.title, note: w.note, plan: w.plan, fact: 0, done: false, src: w.src, fin: true });
-      });
-      const ids = new Set(wanted.map(w => w.id));
-      sec.tasks = sec.tasks.filter(t => ids.has(t.id) || t.done || factOf(t, ym) > 0);
-      if (!sec.tasks.length && pl.sections.length > 1) pl.sections = pl.sections.filter(s => s !== sec);
-    }
+    applyAuto(pl, ym, FIN_KEY, "🏦 Платежи из «Финансов»", wanted, "fin");
     return JSON.stringify(pl) !== before;
   }
   function syncAllFinance() {
@@ -426,6 +479,7 @@
     OPS = planOps();
     if (!plans[viewYm]) viewYm = curYm();
     P = plans[viewYm];
+    autoRecurring();
     const cur = curYm();
     $("mName").textContent = monthLabel(viewYm);
     $("mSub").textContent = viewYm === cur ? "текущий месяц" : viewYm < cur ? "📚 история" : "🔮 впереди";
@@ -439,10 +493,39 @@
     $("closedBtn").style.display = closedN ? "" : "none";
     $("closedBtn").textContent = showClosed ? "Скрыть закрытые" : `Показать закрытые (${closedN})`;
 
-    $("sections").innerHTML = P.sections.map(sectionHtml).join("");
+    $("sections").innerHTML = carryCardHtml() + P.sections.map(sectionHtml).join("");
     updateTotals();
   }
   function toggleClosed() { showClosed = !showClosed; render(); }
+
+  // Карточка с перенесённым остатком (видна, когда переключатель включён)
+  function carryCardHtml() {
+    if (!P.carry) return "";
+    const CP = Plan.carryPreview(plans, P.ym, OPS);
+    if (!CP.from) return "";
+    const row = (t, v) => v ? `<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--border)"><span>${t}</span><b style="color:${v > 0 ? "var(--green)" : "var(--red)"}">${v > 0 ? "+" : "−"}${fmt(Math.abs(v))}</b></div>` : "";
+    return `<div class="section"><h2 onclick="document.getElementById('carryRow').scrollIntoView({behavior:'smooth',block:'center'})"><span>↪ Остаток с «${esc(monthLabel(CP.from))}»<span class="tg">доходы</span></span><small>${fmt(CP.mine + CP.pot)}</small></h2>` +
+      (row("👤 Мои (после платежей)", CP.mine) + row("💵 Общий котёл (остаток)", CP.pot) || `<div class="empty">Остатка нет</div>`) +
+      `<div class="hint">Входит в «получено» и в остатки «мои» и «котёл». Выключить можно переключателем вверху.</div></div>`;
+  }
+
+  // Повторяющиеся блоки: подтянуть недостающие задачи из прошлого месяца (вручную из окна блока)
+  function pullRecurring() {
+    const Q = plans[addMonth(P.ym, -1)];
+    const n = Q ? Plan.applyRecurring(Q, P, newId) : 0;
+    P.recSynced = true;
+    persist(); closeSectionModal(); render();
+    Notify.show(n ? `🔁 Добавлено задач: ${n}` : "Недостающих задач нет");
+  }
+  // Один раз при первом открытии месяца: если в прошлом месяце есть повторяющиеся блоки, а здесь они ещё не подтянуты
+  function autoRecurring() {
+    if (P.recSynced) return;
+    const Q = plans[addMonth(P.ym, -1)];
+    if (!Q || !Q.sections.some(s => s.rec)) return;
+    Plan.applyRecurring(Q, P, newId);
+    P.recSynced = true;
+    persist();
+  }
 
   function sectionHtml(sec) {
     const inc = isIncSec(sec);
@@ -454,7 +537,7 @@
     const body = shown.map(r => taskHtml(r.t, r.inc, r.closed)).join("") ||
       `<div class="empty">${sec.tasks.length ? "Всё закрыто ✅" : "Задач пока нет"}</div>`;
     return `<div class="section" data-key="${esc(sec.key)}">
-      <h2 onclick="openSectionModal(skey(this))"><span>${esc(sec.title)}${inc ? `<span class="tg">доходы</span>` : ""}${sec.pot ? `<span class="tg">котёл</span>` : ""}</span><small>${right}</small></h2>
+      <h2 onclick="openSectionModal(skey(this))"><span>${esc(sec.title)}${inc ? `<span class="tg">доходы</span>` : ""}${Calc.isPotSection(sec) ? `<span class="tg">котёл</span>` : ""}${sec.rec ? `<span class="tg">🔁</span>` : ""}</span><small>${right}</small></h2>
       ${body}
       <button class="addhere" onclick="openTaskModal(null, skey(this))">➕ Задача</button>
     </div>`;
@@ -486,7 +569,8 @@
   // Общий котёл из «Финансов»: баланс кошелька и его движение за месяц ym (какой кошелёк — в настройках плана)
   const potWalletInfo = ym => Plan.potWalletInfo(ym, AppStorage.get("plan_cfg", {}) || {}, State.getWallets() || {}, State.getOps() || []);
   function updateTotals() {
-    const T = Plan.totals(P, OPS);
+    const CP = Plan.carryPreview(plans, P.ym, OPS), T = Plan.totals(P, OPS, P.carry ? CP : null);
+    updateCarry(CP);
     const exp = P.sections.flatMap(s => s.tasks.filter(t => !Plan.isIncTask(t, s))), nDone = exp.filter(isClosed).length;
     const allPaid = T.plan > 0 && T.left <= 0;
     $("sum").classList.toggle("done", allPaid);
@@ -509,14 +593,30 @@
     // Общий котёл и «мои»: остаток = внесено/получено − потрачено (по факту)
     const potSec = T.hasPotSection, pw = potWalletInfo(P.ym);
     $("totPotWrap").style.display = (potSec || pw) ? "" : "none";
-    if (pw) {
-      $("totPot").textContent = fmt(pw.bal) + " лей";
-      $("totPotWrap").classList.toggle("neg", pw.bal < 0);
-      $("totPotSub").textContent = `кошелёк «${pw.w}»: за месяц пришло ${fmt(pw.inn)}, ушло ${fmt(pw.out)}`;
-    } else if (potSec) {
+    if (potSec || pw) {
       $("totPot").textContent = fmt(T.pot.in - T.pot.out) + " лей";
       $("totPotWrap").classList.toggle("neg", T.pot.in - T.pot.out < 0);
-      $("totPotSub").textContent = `внесено ${fmt(T.pot.in)} · потрачено ${fmt(T.pot.out)} из ${fmt(T.pot.outPlan)}`;
+      $("totPotSub").textContent = `по плану: внесено ${fmt(T.pot.in)} · потрачено ${fmt(T.pot.out)} из ${fmt(T.pot.outPlan)}` +
+        (pw ? `. Кошелёк «${pw.w}»: сейчас ${fmt(pw.bal)}, за месяц пришло ${fmt(pw.inn)}, ушло ${fmt(pw.out)}` : "");
+    }
+    // Крупные итоги котла и «моих» в главной карточке
+    {
+      const showPot = !!(potSec || pw), showMine = !!T.hasInc;
+      $("pairs").style.display = showPot || showMine ? "" : "none";
+      $("pairPot").style.display = showPot ? "" : "none";
+      $("pairMine").style.display = showMine ? "" : "none";
+      $("pairs").style.gridTemplateColumns = showPot && showMine ? "1fr 1fr" : "1fr";
+      if (showPot) {
+        // Крупная цифра — по плану: внесено − уже заплачено из котла. Реальный остаток кошелька котла (если выбран) — мелким шрифтом.
+        const bal = T.pot.in - T.pot.out;
+        $("pairPotV").textContent = fmt(bal) + " лей"; $("pairPotV").classList.toggle("neg", bal < 0);
+        $("pairPotS").textContent = `внесено ${fmt(T.pot.in)} · ещё заплатить ${fmt(Math.max(0, T.pot.outPlan - T.pot.out))}` + (pw ? ` · в кошельке «${pw.w}» ${fmt(pw.bal)}` : "");
+      }
+      if (showMine) {
+        const m = T.mine.in - T.mine.out;
+        $("pairMineV").textContent = fmt(m) + " лей"; $("pairMineV").classList.toggle("neg", m < 0);
+        $("pairMineS").textContent = `получено ${fmt(T.mine.in)} · потрачено ${fmt(T.mine.out)}`;
+      }
     }
     $("totMineWrap").style.display = T.hasInc ? "" : "none";
     if (T.hasInc) {
@@ -525,6 +625,20 @@
       $("totMineSub").textContent = `получено ${fmt(T.mine.in)} · потрачено ${fmt(T.mine.out)} из ${fmt(T.mine.outPlan)}`;
     }
   }
+
+  // Остаток прошлого месяца: переключатель «включать в этот месяц или нет»
+  function updateCarry(CP) {
+    const row = $("carryRow");
+    if (!CP.from) { row.style.display = "none"; return; }
+    row.style.display = "";
+    $("carryChk").checked = !!P.carry;
+    const parts = [];
+    if (CP.mine) parts.push(`мои ${CP.mine > 0 ? "+" : "−"}${fmt(Math.abs(CP.mine))}`);
+    if (CP.pot) parts.push(`котёл ${CP.pot > 0 ? "+" : "−"}${fmt(Math.abs(CP.pot))}`);
+    $("carryTxt").innerHTML = `<b>↪ Включать остаток прошлого месяца</b><br>${esc(monthLabel(CP.from))}: ${parts.join(" · ") || "остатка нет"}` +
+      `<br><span style="color:var(--text-dim)">${P.carry ? "включён в доходы и в «мои»/«котёл»" : "не включён — месяц считается с нуля"}</span>`;
+  }
+  function setCarry(v) { P.carry = !!v; persist(); render(); }
 
   function findTask(id) {
     for (const s of P.sections) {
@@ -536,11 +650,64 @@
 
   // Галочка: если факт вводится вручную и пуст — ставим факт = плану (с пометкой factAuto).
   // При снятии галочки такой факт сбрасывается.
+  // Взнос в котёл (задача в доходном блоке котла): при галочке предлагаем реально зачислить сумму в кошелёк котла из настроек Плана
+  let potPending = null;
+  function potWalletName() { const w = (AppStorage.get("plan_cfg", {}) || {}).potWallet, ws = State.getWallets() || {}; return w && w in ws ? w : ""; }
+  // Привязка взноса к операции действительна, только если эта операция существует и это зачисление именно в кошелёк котла
+  // (номер операции мог остаться от удалённой/другой операции — тогда «внесено» считалось бы, а деньги в кошелёк не попали).
+  function potOpValid(t) {
+    if (t.potOp == null) return false;
+    const w = potWalletName(); if (!w) return false;
+    const z = (State.getOps() || []).find(x => x && String(x.id) === String(t.potOp));
+    return !!z && ((z.tip === "Доход" && z.koshel === w) || (z.tip === "Перевод" && z.kuda === w));
+  }
+  function isPotFill(t, sec) { return Calc.isPotSection(sec) && Calc.isIncomeSection(sec) && !isAuto(t); }
+  function potMarkDone(id, amount, opId) {
+    const f = findTask(id); if (!f) return;
+    const t = f.task; t.done = true;
+    if (amount != null) { t.fact = amount; delete t.factAuto; if (opId != null) t.potOp = opId; }
+    else if (!num(t.fact) && num(t.plan) > 0) { t.fact = num(t.plan); t.factAuto = true; }
+    persist(); render();
+  }
+  function potAsk(f) {
+    const t = f.task, w = potWalletName(), ws = State.getWallets() || {};
+    potPending = t.id;
+    $("potInfo").textContent = `«${t.title}» — зачислить в кошелёк «${w}», чтобы остаток котла в «Финансах» совпал с планом.`;
+    $("potAmt").value = num(t.plan) || "";
+    $("potFrom").innerHTML = `<option value="">💸 Пришли со стороны (приход)</option>` +
+      Object.keys(ws).filter(k => k !== w).map(k => `<option value="${esc(k)}">↔ Перевод из «${esc(k)}» (${fmt(ws[k])})</option>`).join("");
+    $("potErr").textContent = "";
+    $("potModal").classList.add("on");
+  }
+  function potClose() { $("potModal").classList.remove("on"); potPending = null; }
+  function potCancel() { potClose(); render(); }
+  function potMarkOnly() { const id = potPending; potClose(); potMarkDone(id); }
+  function potConfirm() {
+    const id = potPending, f = findTask(id); if (!f) return potClose();
+    const amount = UI.r2(num($("potAmt").value)), from = $("potFrom").value, to = potWalletName();
+    if (!(amount > 0)) { $("potErr").textContent = "Введите сумму больше нуля"; return; }
+    try {
+      const opId = from
+        ? FinanceAPI.transfer({ fromWallet: from, toWallet: to, amount, note: f.task.title })
+        : FinanceAPI.receive({ wallet: to, amount, category: "Перевод для коммунальных", addCategory: true, note: f.task.title });
+      potClose(); potMarkDone(id, amount, opId);
+    } catch (e) { $("potErr").textContent = e.message || String(e); }
+  }
+  const global_snd = () => typeof Sound !== "undefined";
   function toggleDone(id, val) {
     const f = findTask(id);
     if (!f) return;
     const t = f.task;
+    if (t.potOp != null && !potOpValid(t)) { delete t.potOp; delete t.potOpAmt; }   // «битая» привязка: не трогаем чужую операцию и спрашиваем про зачисление заново
+    if (val && !t.done && potWalletName() && isPotFill(t, f.sec) && !t.potOp) { potAsk(f); return; }
+    if (!val && t.potOp) {
+      if (FinanceAPI.exists(t.potOp)) {
+        if (confirm("Снять отметку и отменить зачисление в кошелёк котла?")) { try { FinanceAPI.undo(t.potOp); } catch (e) { Sound.play("err"); alert(e.message || String(e)); render(); return; } t.fact = 0; }
+      }
+      delete t.potOp;
+    }
     t.done = val;
+    if (global_snd()) Sound.play(val ? "done" : "undo");
     if (!isAuto(t)) {
       if (val && !num(t.fact) && num(t.plan) > 0) { t.fact = num(t.plan); t.factAuto = true; }
       else if (!val && t.factAuto) { t.fact = 0; delete t.factAuto; }
@@ -556,7 +723,9 @@
     $("secModalTitle").textContent = sec ? "Блок" : "Новый блок";
     $("secName").value = sec ? sec.title : "";
     $("secType").value = sec && sec.income ? "inc" : "out";
-    $("secPot").checked = !!(sec && sec.pot);
+    $("secPot").checked = !!(sec && Calc.isPotSection(sec));
+    $("secRec").checked = !!(sec && sec.rec);
+    $("secPull").style.display = sec && sec.rec && plans[addMonth(P.ym, -1)] ? "" : "none";
     $("secDel").style.display = sec && P.sections.length > 1 ? "" : "none";
     $("secErr").textContent = "";
     $("secModal").classList.add("on");
@@ -571,13 +740,14 @@
     sec.title = title;
     sec.income = $("secType").value === "inc";   // false задан явно: блок «Зарплата сотрудникам» не превратится в доходы по названию
     sec.pot = $("secPot").checked;
+    if ($("secRec").checked) sec.rec = true; else delete sec.rec;
     persist(); closeSectionModal(); render();
   }
   function deleteSection() {
     const sec = P.sections.find(s => s.key === editingSecKey);
     if (!sec || P.sections.length < 2) return;
     if (!confirm(`Удалить блок «${sec.title}» и задачи в нём (${sec.tasks.length})?`)) return;
-    sec.tasks.forEach(t => { if (t.fin) (P.finOff = P.finOff || []).push(t.id); });   // автозадачи не должны появиться снова
+    sec.tasks.forEach(t => { if (t.fin || t.sc) (P.finOff = P.finOff || []).push(t.id); });   // автозадачи не должны появиться снова
     clearLinksOf(sec.tasks);
     P.sections = P.sections.filter(s => s !== sec);
     persist(); closeSectionModal(); render();
@@ -592,15 +762,33 @@
   function deleteTask() {
     const f = editingTaskId ? findTask(editingTaskId) : null;
     if (!f || !confirm(`Удалить «${f.task.title}»?`)) return;
-    if (f.task.fin) (P.finOff = P.finOff || []).push(f.task.id);
+    if (f.task.fin || f.task.sc) (P.finOff = P.finOff || []).push(f.task.id);
     clearLinksOf([f.task]);
     f.sec.tasks.splice(f.idx, 1);
     persist(); closeTaskModal(); render();
   }
 
   // ---- Задача ----
+  // Подпись блока в списке: доход / из котла
+  const secTag = s => Calc.isIncomeSection(s) ? (Calc.isPotSection(s) ? " · взносы в котёл" : " · доход") : s.pot ? " · из общего котла" : "";
   function fillSections(selId, selected) {
-    $(selId).innerHTML = P.sections.map(s => `<option value="${esc(s.key)}"${s.key === selected ? " selected" : ""}>${esc(s.title)}</option>`).join("");
+    $(selId).innerHTML = P.sections.map(s => `<option value="${esc(s.key)}"${s.key === selected ? " selected" : ""}>${esc(s.title)}${selId === "tSection" ? esc(secTag(s)) : ""}</option>`).join("") +
+      (selId === "tSection" && !P.sections.some(s => s.pot && !Calc.isIncomeSection(s)) ? `<option value="__pot">➕ Новый блок «Оплата из общего котла»</option>` : "");
+  }
+  // «Чьи деньги» ↔ «Блок»: выбор котла переносит задачу в расходный блок котла (при его отсутствии — создаст), «мои» — в обычный расходный блок
+  const isPotOutSec = s => !!s && !!s.pot && !Calc.isIncomeSection(s);
+  const isMineOutSec = s => !!s && !s.pot && !Calc.isIncomeSection(s);
+  function syncFrom() {
+    const v = $("tSection").value, s = P.sections.find(x => x.key === v), inc = !!s && Calc.isIncomeSection(s);
+    $("tFrom").disabled = inc;
+    $("tFrom").value = v === "__pot" || isPotOutSec(s) ? "pot" : "mine";
+    $("tFromHint").textContent = inc ? "Это блок доходов — выбор не нужен." : $("tFrom").value === "pot" ? "Платёж идёт из общего котла: уменьшает остаток котла, а не ваши деньги." : "";
+  }
+  function fromChanged() {
+    const want = $("tFrom").value, cur = P.sections.find(x => x.key === $("tSection").value);
+    const target = want === "pot" ? (P.sections.find(isPotOutSec) ? P.sections.find(isPotOutSec).key : "__pot") : (P.sections.find(s => isMineOutSec(s) && s.key !== FIN_KEY) || P.sections.find(isMineOutSec) || {}).key;
+    if (target) $("tSection").value = target;
+    syncFrom();
   }
   function srcChanged() {
     const v = $("tSrc").value;
@@ -608,14 +796,8 @@
     $("tCat").placeholder = v === "debt" ? "Имя из долгов, например Иван" : v === "inc" ? "Категория дохода, например Зарплата" : "Категория, например Топливо";
     $("tFactWrap").style.display = v === "manual" ? "block" : "none";
   }
-  // «Месяц бюджета»: от месяца плана −1 до +3; уже сохранённое значение вне диапазона тоже остаётся в списке
-  function fillBudgetMonths(cur) {
-    const list = [-1, 0, 1, 2, 3].map(n => Plan.addMonth(P.ym, n));
-    if (cur && !list.includes(cur)) list.push(cur);
-    list.sort();
-    $("tBm").innerHTML = `<option value="">Как у плана (${esc(Plan.monthLabel(P.ym))})</option>` +
-      list.filter(m => m !== P.ym).map(m => `<option value="${m}"${m === cur ? " selected" : ""}>${esc(Plan.monthLabel(m))}</option>`).join("");
-  }
+  // «Месяц бюджета»: календарь (любой месяц и год). Пусто = «как у плана».
+  function fillBudgetMonths(cur) { $("tBm").value = cur && cur !== P.ym ? cur : ""; }
   function openTaskModal(id, secKey) {
     editingTaskId = id;
     const f = id ? findTask(id) : null;
@@ -630,8 +812,9 @@
     $("tFact").value = f ? (f.task.fact || "") : "";
     $("tOff").checked = !!(f && f.task.offPot);
     fillBudgetMonths(f && f.task.bm);
-    // Автозадачи «Финансов»/«Скутера» создаются сами: правится только сумма, месяц бюджета и блок
-    const lock = !!(f && f.task.fin);
+    $("tBud").value = f && (f.task.bud === "on" || f.task.bud === "off") ? f.task.bud : "";
+    // Автозадачи «Финансов» создаются сами: правится только сумма, месяц бюджета и блок
+    const lock = !!(f && (f.task.fin || f.task.sc));
     ["tTitle", "tNote", "tSrc", "tCat", "tOff"].forEach(x => $(x).disabled = lock);
     $("tDel").style.display = id ? "" : "none";
     $("tMore").open = !!(f && (f.task.note || (f.task.src && f.task.src !== "manual") || f.task.offPot));
@@ -641,6 +824,7 @@
     srcChanged();
     updateLinkUi();
     fillSections("tSection", f ? f.sec.key : (secKey || P.sections[0].key));
+    syncFrom();
     $("tErr").textContent = "";
     $("taskModal").classList.add("on");
     if (!id) setTimeout(() => $("tTitle").focus(), 100);
@@ -721,7 +905,7 @@
     if (!title) { $("tErr").textContent = "Введите название"; return; }
     const f = editingTaskId ? findTask(editingTaskId) : null;
     if (editingTaskId && !f) { closeTaskModal(); return; }
-    const lock = !!(f && f.task.fin);
+    const lock = !!(f && (f.task.fin || f.task.sc));
     const plan = Math.max(0, Math.round(num($("tPlan").value)));
     let data;
     if (lock) {
@@ -738,8 +922,9 @@
       data = { title, src, note: $("tNote").value.trim(), plan,
         fact: src !== "manual" ? 0 : $("tFact").disabled ? num(f && f.task.fact) : Math.max(0, Math.round(num($("tFact").value))) };
     }
-    const off = lock ? !!f.task.offPot : $("tOff").checked, bm = $("tBm").value;
-    const sec = P.sections.find(s => s.key === $("tSection").value);
+    const off = lock ? !!f.task.offPot : $("tOff").checked, bm = $("tBm").value, bud = $("tBud").value;
+    let sec = P.sections.find(s => s.key === $("tSection").value);
+    if (!sec && $("tSection").value === "__pot") { sec = { key: "s_pot_" + Date.now(), title: "🏠 Оплата из общего котла", income: false, pot: true, tasks: [] }; P.sections.push(sec); }
 
     if (f) {
       if (!lock && data.src === "manual" && data.fact !== num(f.task.fact)) delete f.task.factAuto;
@@ -749,11 +934,13 @@
       if (saved) {
         if (off) saved.task.offPot = true; else delete saved.task.offPot;
         if (bm && bm !== P.ym) saved.task.bm = bm; else delete saved.task.bm;
+        if (bud === "on" || bud === "off") saved.task.bud = bud; else delete saved.task.bud;
       }
     } else {
       const nt = { id: newId(), done: false, ...data };
       if (off) nt.offPot = true;
       if (bm && bm !== P.ym) nt.bm = bm;
+      if (bud === "on" || bud === "off") nt.bud = bud;
       sec.tasks.push(nt);
     }
     persist(); closeTaskModal(); render();
@@ -850,6 +1037,7 @@
   }
   // Шаг строго на соседний календарный месяц; если его нет — вперёд предлагаем создать
   function shiftMonth(dir) {
+    if (global_snd()) Sound.play("flip");
     const target = addMonth(viewYm, dir);
     if (plans[target]) { viewYm = target; render(); window.scrollTo(0, 0); return; }
     if (dir > 0) { askCreate(target); return; }
@@ -903,7 +1091,7 @@
     })));
   }
   function deleteMonth(k) {
-    if (k === curYm()) { alert("Текущий месяц удалить нельзя. Можно удалить его задачи."); return; }
+    if (k === curYm()) { Sound.play("err"); alert("Текущий месяц удалить нельзя. Можно удалить его задачи."); return; }
     if (!confirm(`Удалить «${monthLabel(k)}» со всеми делами?\nЭто нельзя отменить.`)) return;
     delete plans[k];
     refreshCarried();
@@ -930,8 +1118,7 @@
     const row = (id, title, cls) => `<label class="auto-row ${cls || ""}"><input type="checkbox" ${off.includes(id) ? "" : "checked"} onchange="toggleAuto('${esc(id)}', this.checked)"> ${esc(title)}</label>`;
     const fin = Calc.finWanted();
     $("autoList").innerHTML = row("group:fin", "🏦 Подтягивать из «Финансов»") +
-      (fin.length ? fin.map(w => row(w.id, w.title, "auto-sub")).join("") : `<div class="hint auto-sub">Кредитов, карт, ломбарда и регулярных трат пока нет</div>`) +
-      "";
+      (fin.length ? fin.map(w => row(w.id, w.title, "auto-sub")).join("") : `<div class="hint auto-sub">Кредитов, карт, ломбарда и регулярных трат пока нет</div>`);
   }
   function toggleAuto(id, on) {
     const off = autoOff().filter(x => x !== id);
@@ -958,7 +1145,7 @@
   }
 
   // Закрытие модалок по клику вне
-  ["taskModal", "secModal", "bulkModal", "setModal", "monthsModal", "createModal"].forEach(id =>
+  ["taskModal", "potModal", "secModal", "bulkModal", "setModal", "monthsModal", "createModal"].forEach(id =>
     $(id).addEventListener("click", e => { if (e.target.id === id) $(id).classList.remove("on"); }));
 
   // Обновлять факт при возврате на страницу (данные могли измениться в «Финансах»)
