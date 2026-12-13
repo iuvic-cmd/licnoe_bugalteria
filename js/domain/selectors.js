@@ -187,7 +187,7 @@
         pl.sections.forEach(sec => sec.tasks.filter(t => !isIncomeTask(t, sec)).forEach(t => {
             const linked = OPS.some(o => o.pt === ym + "|" + t.id), auto = isAuto(t) || linked, p = pnum(t.plan), f = auto ? Math.round(autoFact(t.src, ym, OPS, t.id)) : pnum(t.fact);
             const done = !!(t.done || (auto && p > 0 && f >= p));
-            plan += p; fact += f; count++;
+            plan += p; fact += done && !f ? p : f; count++;
             covered += done ? p : Math.min(f, p);
             if (!done) open.push({ id: t.id, title: t.title, sec: sec.title || "", src: t.src || "", fin: !!t.fin, bud: t.bud === "on" || t.bud === "off" ? t.bud : "", bm: /^\d{4}-(0[1-9]|1[0-2])$/.test(String(t.bm || "")) ? t.bm : "", plan: p, fact: f, left: Math.max(0, p - f) });
         }));
@@ -331,6 +331,33 @@
     return "";
   }
 
+  // Запас («Откладываю»): сколько за месяц реально ушло в кошельки целей (копилку) и сколько снято оттуда.
+  // Кошельки целей берутся из celi (поле koshel). Перевод в такой кошелёк и операция «Цель/in» — отложено;
+  // перевод/трата из него и «Цель/out» — снято.
+  function reserve(ym) {
+    ym = ym || curYm();
+    const goals = AppStorage.get("celi", {}) || {};
+    const ws = new Set(Object.keys(goals).map(k => (goals[k] && goals[k].koshel) || k));
+    let inn = 0, out = 0;
+    (State.getOps() || []).forEach(o => {
+      if (!o || typeof o !== "object" || !String(o.data || o.date || "").startsWith(ym)) return;
+      const s = +o.summa || 0;
+      if (o.tip === "Перевод") { if (ws.has(o.kuda) && !ws.has(o.koshel)) inn += s; if (ws.has(o.koshel) && !ws.has(o.kuda)) out += s; }
+      else if (o.tip === "Цель") { if (o.napr === "in") inn += s; else if (o.napr === "out") out += s; }
+      else if (o.tip === "Трата" && ws.has(o.koshel)) out += s;
+    });
+    return { in: UI.r2(inn), out: UI.r2(out), net: UI.r2(inn - out), wallets: Array.from(ws) };
+  }
+
+
+    const POT_FILL_RE = /^[^A-Za-zА-Яа-яЁё0-9]*(общий\s+кот[её]л|взнос)/i;
+
+    function isPotSection(sec) {
+        if (!sec) return false;
+        if (sec.pot === true) return true;
+        return isIncomeSection(sec) && POT_FILL_RE.test(String(sec.title || ""));
+    }
+
   function budget(m) {
     m = m || curYm();
     const exists = budgetExists(m), cfg = budgetCfg(m), limits = budgetLimits(m), notes = budgetNotes(m), today = UI.date.local(), cur = curYm();
@@ -343,6 +370,14 @@
     const frac = dom / dim;
 
     const byM = expenseByMonth(), spent = byM[m] || {};
+    // траты месяца по подкатегориям: { категория: [{name, spent}] } (операции без подкатегории — «без подкатегории»)
+    const subsBy = {};
+    ops().filter(isExpense).forEach(o => {
+      if (!o.cat || o.date.slice(0, 7) !== m) return;
+      const t = subsBy[o.cat] = subsBy[o.cat] || {}, k = o.sub || "";
+      t[k] = UI.r2((t[k] || 0) + Math.abs(+o.amount || 0));
+    });
+    const subsOf = k => Object.keys(subsBy[k] || {}).map(n => ({ name: n || "без подкатегории", spent: subsBy[k][n] })).sort((a, b) => b.spent - a.spent);
     const sal = expectedSalary(m, cfg);
     const factIncome = month(m).income;
     const otherIncome = cfg.extraMode === "fact" ? factIncome : cfg.extraMode === "manual" ? cfg.extra : cfg.extraMode === "none" ? 0 : Math.max(cfg.extra, factIncome);
@@ -389,10 +424,10 @@
       const proj = frac >= 0.15 && m === cur ? s / frac : null;
       let st = "g";
       if (s >= l) st = "r"; else if (p >= 0.8 || (proj != null && proj > l)) st = "o";
-      return { name: k, spent: s, limit: l, note: notes[k] || "", pct: Math.round(p * 100), proj, st, left: Math.max(0, l - s) };
+      return { name: k, subs: subsOf(k), spent: s, limit: l, note: notes[k] || "", pct: Math.round(p * 100), proj, st, left: Math.max(0, l - s) };
     }).sort((a, b) => b.pct - a.pct);
     const noLimit = Object.keys(spent).filter(k => limits[k] == null && !SYS_CATS.includes(k) && !fixedCats.has(k))
-      .map(k => ({ name: k, spent: spent[k] })).sort((a, b) => b.spent - a.spent);
+      .map(k => ({ name: k, subs: subsOf(k), spent: spent[k] })).sort((a, b) => b.spent - a.spent);
     const totalSpent = UI.r2(Object.keys(spent).reduce((a, k) => a + spent[k], 0));
     const varLeft = cats.reduce((a, c) => a + c.left, 0);
     // Дневной лимит. Обычно = остаток лимитов / дней. Если включён учёт задач Плана, он не может быть больше того,
@@ -419,5 +454,5 @@
   }
 
   global.Calc = { normOp, ops, isExpense, isIncome, salary, month, lombard,
-        planOps, autoFact, planSummary, planOpenForBudget, isIncomeSection, isIncomeTask, finWanted, paymentsDue, budget, budgetCfg, budgetLimits, budgetNotes, budgetExists, budgetMonths };
+        planOps, autoFact, planSummary, planOpenForBudget, isIncomeSection, isIncomeTask, finWanted, paymentsDue, reserve, isPotSection, budget, budgetCfg, budgetLimits, budgetNotes, budgetExists, budgetMonths };
 })(window);

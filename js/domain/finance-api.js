@@ -95,6 +95,8 @@
         // Ошибки — Error с понятным текстом. Всё пишется в хранилище; страница после вызова перечитывает данные.
         _ym() { return stamp(null).slice(0, 7); },
         _pos(x) { x = UI.r2(UI.num(x)); if (!(x > 0)) throw new Error("Сумма должна быть больше нуля"); return x; },
+        // Платежи по кредиту/ломбарду и цели — в леях: кошелёк в другой валюте списал бы эти же цифры в USD/EUR
+        _mdlWallet(w, what) { if (walletCur(w) !== "MDL") throw new Error((what || "Эта операция") + " — только с кошелька в леях"); },
         _wallets(w) { const ws = State.getWallets(); if (ws[w] === undefined) throw new Error("Кошелёк не найден"); return ws; },
         _rec(tip, s, w, o) {
             const z = Object.assign({ data: stamp(o && o.date), tip, summa: s, koshel: w }, o);
@@ -207,7 +209,7 @@
             let s = this._pos(amount);
             const ks = AppStorage.get("kredity", []) || [], k = ks.find(x => x.id === creditId);
             if (!k) throw new Error("Кредит не найден");
-            const ws = this._wallets(wallet);
+            const ws = this._wallets(wallet); this._mdlWallet(wallet, "Платёж по кредиту");
             const pr = Math.min(s, UI.r2(k.ostatok * k.stavka / 1200)), os = UI.r2(Math.min(k.ostatok, s - pr));
             s = UI.r2(pr + os);
             if (ws[wallet] < s) throw new Error("Недостаточно средств");
@@ -228,7 +230,7 @@
             const tot = UI.r2(LO().reduce((a, b) => a + b.ostatok, 0));
             let s = this._pos(amount);
             if (!only) s = Math.min(s, UI.r2(st.due + tot));
-            const ws = this._wallets(wallet);
+            const ws = this._wallets(wallet); this._mdlWallet(wallet, "Платёж по ломбарду");
             if (ws[wallet] < s) throw new Error("Недостаточно средств");
             const pi = { proc_ym: I.proc_ym || "", proc_sum: +I.proc_sum || 0 };
             const pr = only ? s : Math.min(s, st.due); let rest = UI.r2(s - pr); const det = [];
@@ -274,7 +276,7 @@
         goalMove({ date, goal, inn, wallet, amount }) {
             const s = this._pos(amount), celi = AppStorage.get("celi", {}) || {}, g = celi[goal];
             if (!g) throw new Error("Цель не найдена");
-            const ws = this._wallets(wallet);
+            const ws = this._wallets(wallet); this._mdlWallet(wallet, "Накопления на цель");
             if (inn) {
                 if (ws[wallet] < s) throw new Error("Недостаточно средств");
                 ws[wallet] = UI.r2(ws[wallet] - s); g.nakopleno = UI.r2(g.nakopleno + s);
@@ -360,6 +362,7 @@
         },
 
         // Полный откат операции. Возвращает true, если откатили; бросает Error, если нельзя.
+        // Типы Кредит / Ломбард / Кредитка / Долг / Цель / Конвертация откатываются только в «Финансах».
         undo(opId) {
             const ops = State.getOps();
             const idx = ops.findIndex(o => String(o.id) === String(opId));
@@ -671,6 +674,7 @@
             const ws = State.getWallets();
             if (ws[wallet] === undefined) throw new Error("Кошелёк не найден");
             if (ws[z.koshel] === undefined) throw new Error("Кошелёк из этой операции удалён");
+            if (walletCur(wallet) !== walletCur(z.koshel)) throw new Error("Нельзя перенести операцию на кошелёк в другой валюте (" + walletCur(z.koshel) + " → " + walletCur(wallet) + "): сумма изменится. Удалите операцию и внесите заново");
             const sg = z.tip === "Трата" ? -1 : 1;
             ws[z.koshel] = UI.r2(ws[z.koshel] - sg * z.summa);
             ws[wallet] = UI.r2(ws[wallet] + sg * amount);
@@ -685,6 +689,22 @@
             return true;
         }
     };
+
+    // Звуки операций (если подключён Notify/Sound): у каждого вида операции свой. Ошибка — звука нет (его даёт уведомление об ошибке).
+    {
+        const SND = { spend: "spend", cardBuy: "spend", cardFee: "spend", receive: "income", debtNew: "income", transfer: "transfer", convert: "transfer",
+            goalMove: "transfer", cardCash: "transfer", payCard: "pay", payCredit: "pay", payLombard: "pay", debtPay: "pay",
+            undo: "undo", undoCard: "undo", undoCredit: "undo", undoLombard: "undo", undoDebt: "undo", undoGoal: "undo", undoConvert: "undo" };
+        Object.keys(SND).forEach(k => {
+            const orig = FinanceAPI[k];
+            if (typeof orig !== "function") return;
+            FinanceAPI[k] = function () {
+                const r = orig.apply(this, arguments);
+                try { if (global.Sound) global.Sound.play(SND[k]); } catch (e) { /* звук не обязателен */ }
+                return r;
+            };
+        });
+    }
 
     global.FinanceAPI = FinanceAPI;
 })(window);
