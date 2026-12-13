@@ -1,4 +1,4 @@
-const CACHE_NAME = 'buh-v2';
+const CACHE_NAME = 'buh-v3';
 const ASSETS = [
   './',
   './today.html',
